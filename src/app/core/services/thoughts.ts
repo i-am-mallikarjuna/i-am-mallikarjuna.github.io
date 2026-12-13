@@ -1,48 +1,34 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { THOUGHTS_API_URL, postToApi } from '../data/api';
+import { AuthService } from './auth';
+
+export class UnauthorizedError extends Error {}
 
 @Injectable({
   providedIn: 'root',
 })
 export class ThoughtsService {
-  private http = inject(HttpClient);
+  private auth = inject(AuthService);
 
-  // PASTE YOUR GOOGLE WEB APP URL HERE:
-  private scriptUrl = 'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
-
-  /// Save content to Google Sheets
-  async saveContent(text: string): Promise<any> {
-    const response = await fetch(this.scriptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ thought: text })
+  async saveContent(text: string): Promise<void> {
+    const res = await postToApi<{ ok: boolean; error?: string }>({
+      action: 'addThought',
+      token: this.auth.token,
+      text,
     });
-    return response.text();
+    if (res.ok) return;
+    if (res.error === 'unauthorized') {
+      this.auth.logout();
+      throw new UnauthorizedError('Session expired. Please sign in again.');
+    }
+    throw new Error('Save failed.');
   }
 
-  // Fetch all saved content from Google Sheets
-  // Fetch all saved content from Google Sheets
   async getContent(): Promise<any[]> {
-    try {
-      // Explicitly tell the browser to follow Google's 302 redirects
-      const response = await fetch(this.scriptUrl, {
-        method: 'GET',
-        redirect: 'follow'
-      });
-
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-
-      // Grab the raw text first to prevent silent JSON parsing crashes
-      const rawText = await response.text();
-
-      // Convert it to JSON and return it
-      return JSON.parse(rawText);
-
-    } catch (error) {
-      console.error('Fetch Error:', error);
-      throw error;
+    const response = await fetch(THOUGHTS_API_URL, { method: 'GET', redirect: 'follow' });
+    if (!response.ok) {
+      throw new Error('Network response was not ok');
     }
+    return JSON.parse(await response.text());
   }
 }

@@ -6,6 +6,8 @@ import { AddContent } from './features/add-content/add-content';
 import { Thoughts } from './features/thoughts/thoughts';
 import { Destruction } from './features/destruction/destruction';
 import { Resume } from './features/resume/resume';
+import { Login } from './features/login/login';
+import { authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
     { path: '', component: Home },       
@@ -13,7 +15,8 @@ export const routes: Routes = [
     { path: 'resume', component: Resume },
     { path: 'playground', component: Playground },
     { path: 'mini-projects', redirectTo: 'playground' },
-    { path: 'add', component: AddContent },
+    { path: 'login', component: Login },
+    { path: 'add', component: AddContent, canActivate: [authGuard] },
     { path: 'thoughts', component: Thoughts },
     { path: 'custom-page', redirectTo: 'thoughts' },
     { path: 'destruct', component: Destruction},

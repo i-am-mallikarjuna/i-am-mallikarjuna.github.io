@@ -1,10 +1,16 @@
 <section class="main-container">
-    <h2 class="section-title shine-text">Add New Content</h2>
+    <div class="title-row">
+        <h2 class="section-title shine-text">Add New Content</h2>
+        <button type="button" class="logout-btn" (click)="logout()">Sign out</button>
+    </div>
     <div class="input-card">
-        <textarea [(ngModel)]="newText" placeholder="Type your content here..." rows="5" [disabled]="isSaving">
+        <textarea [(ngModel)]="newText" placeholder="Type your content here..." rows="5" [disabled]="isSaving()">
         </textarea>
-        <button class="save-btn" (click)="save()" [disabled]="isSaving || !newText.trim()">
-            {{ isSaving ? 'Saving to Database...' : 'Publish Content' }}
+        @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+        }
+        <button class="save-btn" (click)="save()" [disabled]="isSaving() || !newText.trim()">
+            {{ isSaving() ? 'Saving to Database...' : 'Publish Content' }}
         </button>
     </div>
 </section>

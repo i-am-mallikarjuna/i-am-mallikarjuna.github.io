@@ -1,0 +1,13 @@
+export const THOUGHTS_API_URL =
+  'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
+
+// text/plain keeps the request "simple", so Apps Script doesn't need a CORS preflight.
+export async function postToApi<T>(body: object): Promise<T> {
+  const response = await fetch(THOUGHTS_API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.json();
+}
