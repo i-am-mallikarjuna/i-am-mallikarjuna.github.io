@@ -1,6 +1,10 @@
 export const THOUGHTS_API_URL =
   'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
 
+export interface SiteSettings {
+  defaultTheme: string | null;
+}
+
 // text/plain keeps the request "simple", so Apps Script doesn't need a CORS preflight.
 export async function postToApi<T>(body: object): Promise<T> {
   const response = await fetch(THOUGHTS_API_URL, {
@@ -10,4 +14,11 @@ export async function postToApi<T>(body: object): Promise<T> {
   });
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   return response.json();
+}
+
+export async function getSiteSettings(): Promise<SiteSettings> {
+  const response = await fetch(`${THOUGHTS_API_URL}?action=settings`);
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const data = await response.json();
+  return { defaultTheme: typeof data?.defaultTheme === 'string' ? data.defaultTheme : null };
 }

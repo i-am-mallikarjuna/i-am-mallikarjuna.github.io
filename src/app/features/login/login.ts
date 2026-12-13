@@ -26,7 +26,7 @@ export class Login {
     try {
       await this.auth.login(this.username.trim(), this.password);
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      this.router.navigateByUrl(returnUrl?.startsWith('/') ? returnUrl : '/add');
+      this.router.navigateByUrl(returnUrl?.startsWith('/') ? returnUrl : '/admin');
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : 'Login failed.');
       this.password = '';

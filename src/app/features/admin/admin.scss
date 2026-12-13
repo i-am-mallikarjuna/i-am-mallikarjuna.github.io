@@ -1,0 +1,150 @@
+.admin {
+    max-width: 680px;
+    margin: 0 auto;
+}
+
+.title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.card {
+    box-sizing: border-box;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 1.5rem 2rem;
+    margin-bottom: 1.25rem;
+
+    h3 {
+        margin: 0 0 0.25rem;
+        color: var(--text-primary);
+    }
+}
+
+.hint {
+    margin: 0 0 1rem;
+    color: var(--text-primary);
+    opacity: 0.75;
+    font-size: 0.9rem;
+}
+
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0.75rem;
+}
+
+.theme-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 0.5rem;
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.9rem;
+    transition: border-color 0.2s, background 0.2s;
+
+    img {
+        width: 32px;
+        height: 32px;
+        object-fit: contain;
+    }
+
+    mat-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 32px;
+    }
+
+    &:hover {
+        border-color: var(--brand-blue);
+    }
+
+    &.selected {
+        border: 2px solid var(--brand-blue);
+        background: color-mix(in srgb, var(--brand-blue) 12%, transparent);
+    }
+}
+
+.badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    font-size: 0.65rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--brand-blue);
+    color: #fff;
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
+.save-btn {
+    background: var(--brand-blue);
+    color: #ffffff;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.95rem;
+    transition: opacity 0.3s;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    &.link {
+        display: inline-block;
+        margin-top: 0.75rem;
+        text-decoration: none;
+    }
+}
+
+.ghost-btn {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--card-border);
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.message {
+    margin: 1rem 0 0;
+    color: #4caf50;
+    font-size: 0.9rem;
+
+    &.error {
+        color: #ff6b6b;
+    }
+}
+
+.own-pick {
+    margin: 1rem 0 0;
+}
+
+.link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--brand-blue);
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+}

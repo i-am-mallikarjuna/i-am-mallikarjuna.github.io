@@ -1,0 +1,55 @@
+<section class="main-container admin">
+    <div class="title-row">
+        <h2 class="section-title shine-text">Admin</h2>
+        <button type="button" class="ghost-btn" (click)="logout()">Sign out</button>
+    </div>
+
+    <div class="card">
+        <h3>Default theme</h3>
+        <p class="hint">Shown to visitors who haven't picked a theme themselves.</p>
+
+        @if (isLoading()) {
+        <p class="hint">Loading current setting...</p>
+        } @else {
+        <div class="theme-grid" role="radiogroup" aria-label="Default theme">
+            @for (t of theme.themes; track t.id) {
+            <button type="button" class="theme-option" role="radio" [attr.aria-checked]="selected() === t.id"
+                [class.selected]="selected() === t.id" (click)="selected.set(t.id)">
+                @if (t.image) {
+                <img [src]="t.image" alt="" />
+                } @else {
+                <mat-icon>{{ t.icon }}</mat-icon>
+                }
+                <span>{{ t.label }}</span>
+                @if (siteDefault() === t.id) {
+                <small class="badge">Current</small>
+                }
+            </button>
+            }
+        </div>
+
+        <div class="actions">
+            <button type="button" class="save-btn" (click)="saveDefault()"
+                [disabled]="isSaving() || !selected() || selected() === siteDefault()">
+                {{ isSaving() ? 'Saving...' : 'Save default' }}
+            </button>
+        </div>
+        }
+
+        @if (message(); as m) {
+        <p class="message" [class.error]="m.error" role="status">{{ m.text }}</p>
+        }
+
+        @if (hasOwnPick()) {
+        <p class="hint own-pick">
+            This browser uses your own pick ({{ theme.currentTheme().label }}), so it won't show the default.
+            <button type="button" class="link-btn" (click)="useSiteDefaultHere()">Use site default here</button>
+        </p>
+        }
+    </div>
+
+    <div class="card">
+        <h3>Thoughts</h3>
+        <a class="save-btn link" routerLink="/add">Add a thought</a>
+    </div>
+</section>

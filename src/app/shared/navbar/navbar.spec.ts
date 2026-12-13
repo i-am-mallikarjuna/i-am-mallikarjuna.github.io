@@ -8,6 +8,7 @@ describe('Navbar', () => {
   let fixture: ComponentFixture<Navbar>;
 
   beforeEach(async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     await TestBed.configureTestingModule({
       imports: [Navbar],
       providers: [provideRouter([])],
@@ -18,24 +19,16 @@ describe('Navbar', () => {
     await fixture.whenStable();
   });
 
+  afterEach(() => vi.restoreAllMocks());
+
   it('should create', () => {
     expect(component).toBeTruthy();
-  });
-
-  it('defaults to Batman, ignoring themes auto-saved under the old key', () => {
-    localStorage.clear();
-    localStorage.setItem('user-theme', 'developer');
-    component.ngOnInit();
-    expect(component.currentThemeId()).toBe('batman');
-    expect(document.body.classList).toContain('theme-batman');
-    expect(localStorage.getItem('theme-choice')).toBeNull();
   });
 
   it('remembers a theme the visitor picks', () => {
     localStorage.clear();
     component.setTheme('ironman');
-    component.ngOnInit();
     expect(component.currentThemeId()).toBe('ironman');
-    expect(document.body.classList).not.toContain('theme-batman');
+    expect(localStorage.getItem('theme-choice')).toBe('ironman');
   });
 });

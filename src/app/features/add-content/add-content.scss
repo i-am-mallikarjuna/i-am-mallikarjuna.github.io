@@ -62,3 +62,12 @@ textarea {
     margin: 0;
     font-size: 0.9rem;
 }
+
+.title-actions {
+    display: flex;
+    gap: 0.5rem;
+
+    a {
+        text-decoration: none;
+    }
+}

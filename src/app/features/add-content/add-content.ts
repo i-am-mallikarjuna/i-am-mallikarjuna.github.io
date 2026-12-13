@@ -1,13 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ThoughtsService, UnauthorizedError } from '../../core/services/thoughts';
 import { AuthService } from '../../core/services/auth';
 
 @Component({
   selector: 'app-add-content',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './add-content.html',
   styleUrl: './add-content.scss',
 })

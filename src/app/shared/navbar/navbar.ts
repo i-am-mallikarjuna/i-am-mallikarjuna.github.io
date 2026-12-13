@@ -1,19 +1,9 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-
-interface ThemeOption {
-  id: string;
-  label: string;
-  icon: string;
-  image?: string;
-}
-
-const DEFAULT_THEME = 'batman';
-// Only explicit picks are stored; a new key ignores themes auto-saved by older versions.
-const THEME_KEY = 'theme-choice';
+import { ThemeService } from '../../core/services/theme';
 
 @Component({
   selector: 'app-navbar',
@@ -26,15 +16,10 @@ const THEME_KEY = 'theme-choice';
   },
 })
 export class Navbar implements OnInit {
-  readonly themes: ThemeOption[] = [
-    { id: 'light', label: 'Light Mode', icon: 'light_mode' },
-    { id: 'dark', label: 'Dark Mode', icon: 'dark_mode' },
-    { id: 'enterprise', label: 'Enterprise Modern', icon: 'business' },
-    { id: 'developer', label: 'Developer Dark', icon: 'code' },
-    { id: 'minimalist', label: 'Minimalist Swiss', icon: 'layers' },
-    { id: 'ironman', label: 'Iron Man', icon: 'rocket_launch', image: 'ironman-arc.png' },
-    { id: 'batman', label: 'Batman', icon: 'nightshade', image: 'batman-logo.png' },
-  ];
+  private themeService = inject(ThemeService);
+  readonly themes = this.themeService.themes;
+  readonly currentThemeId = this.themeService.currentThemeId;
+  readonly currentTheme = this.themeService.currentTheme;
 
   readonly sectionLinks = [
     { label: 'Home', href: '#home', icon: 'home' },
@@ -48,15 +33,11 @@ export class Navbar implements OnInit {
     { label: 'Playground', path: '/playground', icon: 'widgets' },
   ];
 
-  readonly currentThemeId = signal(DEFAULT_THEME);
-  readonly currentTheme = computed(
-    () => this.themes.find((t) => t.id === this.currentThemeId()) ?? this.themes[0],
-  );
   readonly scrolled = signal(false);
   readonly scrollProgress = signal(0);
 
   ngOnInit() {
-    this.applyTheme(localStorage.getItem(THEME_KEY) ?? DEFAULT_THEME);
+    this.themeService.init();
     this.onScroll();
   }
 
@@ -68,20 +49,6 @@ export class Navbar implements OnInit {
   }
 
   setTheme(themeId: string) {
-    localStorage.setItem(THEME_KEY, themeId);
-    this.applyTheme(themeId);
-  }
-
-  private applyTheme(themeId: string) {
-    if (!this.themes.some((t) => t.id === themeId)) {
-      themeId = DEFAULT_THEME;
-    }
-    this.currentThemeId.set(themeId);
-
-    document.body.classList.remove(...this.themes.map((t) => `theme-${t.id}`));
-    document.body.classList.add(`theme-${themeId}`);
-
-    const lightThemes = ['light', 'enterprise', 'minimalist'];
-    document.body.style.colorScheme = lightThemes.includes(themeId) ? 'light' : 'dark';
+    this.themeService.choose(themeId);
   }
 }
