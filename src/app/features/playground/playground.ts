@@ -40,7 +40,6 @@ export class Playground {
     { emoji: '🫧', title: 'Popping Bubbles', path: 'mini-projects/popingBubbles.html', description: 'A satisfying interactive bubble popping game.' },
     { emoji: '🪐', title: 'Space Globe', path: 'mini-projects/Space-globe.html', description: 'A 3D-like exploration of a celestial sphere.' },
     { emoji: '🙏', title: 'Thank You', path: 'mini-projects/thank-you.html', description: 'A minimal and elegant thank you page.' },
-    { emoji: '🕸️', title: 'Web', path: 'mini-projects/WEB.html', description: 'A structural web-based interactive experience.' },
     { emoji: '📳', title: 'Vibrate', path: 'mini-projects/vibrate.html', description: 'Testing the Vibration API for mobile haptics.' },
     { emoji: '🎋', title: 'Wish Panda', path: 'mini-projects/wishPanda.html', description: 'A whimsical panda-themed wishing well.' },
     { emoji: '💫', title: 'You Are', path: 'mini-projects/you-are.html', description: 'A poetic interactive experience.' },

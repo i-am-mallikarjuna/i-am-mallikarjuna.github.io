@@ -1,63 +1,80 @@
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- Integrating bootstarp -->
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
-    <!-- //BI(boot icons) -->
-    <link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css'>
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script>
-
-    <!-- //for cam -->
-    <script type="text/javascript" src="https://unpkg.com/webcam-easy/dist/webcam-easy.min.js"></script>
-
-
-</head>
-
-<body class="text-center">
-    <button>
-        <input class="input" type="file" name="file-input" id="file-input" accept="image/*" capture="camera" />
-        <label for="file-input">
-            <i class="bi bi-camera" style="font-size:100px; "></i></label>
-    </button>
-
-    <script>
-        var cam = document.getElementById('file-input');
-        var rot = new Webcam(cam, 'user');
-        rot.start()
-            .then(result => {
-                console.log("webcam started");
-            })
-            .catch(err => {
-                console.log(err);
-            });
-        rot.flip()
-
-    </script>
-
-
+    <title>OpenCam</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+        integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            padding: 24px;
+            background: #000;
+            color: #fff;
+            font-family: system-ui, sans-serif;
+        }
+
         input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
             opacity: 0;
             overflow: hidden;
-            position: absolute;
-            z-index: -1;
         }
 
-
-        button {
+        label {
+            display: grid;
+            place-items: center;
+            width: clamp(140px, 40vmin, 260px);
+            aspect-ratio: 1;
+            border: 2px solid #fff;
             border-radius: 50%;
-            margin-top: 30%;
-            background-color: black;
-            color: white;
+            cursor: pointer;
+            font-size: clamp(64px, 20vmin, 130px);
+        }
+
+        input:focus-visible + label {
+            outline: 3px solid #4ea1ff;
+            outline-offset: 4px;
+        }
+
+        img {
+            max-width: min(100%, 720px);
+            max-height: 60vh;
+            border-radius: 12px;
         }
     </style>
+</head>
 
+<body>
+    <input type="file" id="file-input" accept="image/*" capture="user">
+    <label for="file-input" aria-label="Open camera"><i class="bi bi-camera"></i></label>
+    <img id="preview" alt="Captured photo" hidden>
+
+    <script>
+        const input = document.getElementById('file-input');
+        const preview = document.getElementById('preview');
+        input.addEventListener('change', () => {
+            const file = input.files[0];
+            if (!file) return;
+            if (preview.src) URL.revokeObjectURL(preview.src);
+            preview.src = URL.createObjectURL(file);
+            preview.hidden = false;
+        });
+    </script>
 </body>
 
 </html>

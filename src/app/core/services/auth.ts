@@ -13,8 +13,14 @@ interface LoginResponse {
 export class AuthService {
   private verifiedToken: string | null = null;
 
+  // sessionStorage is per tab, so the mini-project pages (opened in new tabs) can't read the token.
+  // Older builds kept it in localStorage; clear that copy.
+  constructor() {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+
   get token(): string | null {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token) return null;
     if (this.expiry(token) <= Date.now()) {
       this.logout();
@@ -34,7 +40,7 @@ export class AuthService {
             : 'Login is not available right now.',
       );
     }
-    localStorage.setItem(TOKEN_KEY, res.token);
+    sessionStorage.setItem(TOKEN_KEY, res.token);
     this.verifiedToken = res.token;
   }
 
@@ -57,7 +63,7 @@ export class AuthService {
   }
 
   logout(): void {
-    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
     this.verifiedToken = null;
   }
 

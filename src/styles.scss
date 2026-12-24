@@ -304,6 +304,18 @@ h1, h2, h3, h4 {
   backdrop-filter: blur(6px);
 }
 
+/* Large monitors: scale the page up so it doesn't sit in a narrow strip with small text.
+   The fixed backdrop is left unscaled so it still fills the screen. */
+@media (min-width: 1800px) { :root { --page-zoom: 1.25; } }
+@media (min-width: 2400px) { :root { --page-zoom: 1.6; } }
+@media (min-width: 3400px) { :root { --page-zoom: 2.2; } }
+
+app-navbar,
+.main-container,
+app-footer {
+  zoom: var(--page-zoom, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 
