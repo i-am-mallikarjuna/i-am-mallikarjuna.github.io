@@ -85,8 +85,18 @@
     filter: drop-shadow(0 0 24px #00d0ff);
 }
 
+.watermark-doom {
+    top: 50%;
+    left: 50%;
+    width: min(60vw, 440px);
+    opacity: 0.1;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 40px #39ff88);
+}
+
 :host-context(.theme-batman) .watermark-batman,
-:host-context(.theme-ironman) .watermark-ironman {
+:host-context(.theme-ironman) .watermark-ironman,
+:host-context(.theme-doom) .watermark-doom {
     display: block;
 }
 

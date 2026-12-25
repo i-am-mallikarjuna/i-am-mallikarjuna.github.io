@@ -13,6 +13,7 @@ export const THEMES: ThemeOption[] = [
   { id: 'minimalist', label: 'Minimalist Swiss', icon: 'layers' },
   { id: 'ironman', label: 'Iron Man', icon: 'rocket_launch', image: 'ironman-arc.png' },
   { id: 'batman', label: 'Batman', icon: 'nightshade', image: 'batman-logo.png' },
+  { id: 'doom', label: 'Doctor Doom', icon: 'auto_fix_high', image: 'doom-mask.svg' },
 ];
 
 // Used when no visitor pick or admin default is known (also the class in index.html).

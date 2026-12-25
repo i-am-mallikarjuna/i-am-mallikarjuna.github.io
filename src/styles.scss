@@ -112,6 +112,18 @@ section {
   --on-brand: #07080b;
 }
 
+/* Doctor Doom (Latverian emerald, forged iron & mystic green fire) */
+.theme-doom {
+  --bg-color: #050a07;
+  --text-primary: #e4ece6;
+  --text-secondary: #93a89a;
+  --brand-blue: #39e07f;
+  --accent: #c9a64a;
+  --card-bg: #0b140e;
+  --card-border: #1e3a28;
+  --on-brand: #04120a;
+}
+
 /* Derived tokens shared by every theme */
 :root,
 body {
