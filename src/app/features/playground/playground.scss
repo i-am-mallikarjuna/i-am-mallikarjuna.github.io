@@ -35,8 +35,14 @@
     gap: 1.25rem;
 }
 
+.lab-item {
+    position: relative;
+    display: flex;
+}
+
 .lab-card {
     position: relative;
+    flex: 1;
     display: flex;
     align-items: flex-start;
     gap: 1rem;
@@ -53,6 +59,8 @@
         .emoji { transform: scale(1.15) rotate(-8deg); }
         .launch { color: var(--brand-blue); transform: translate(3px, -3px); }
     }
+
+    &.pinned { border-color: color-mix(in srgb, var(--brand-blue) 40%, transparent); }
 
     .info { min-width: 0; }
 
@@ -97,4 +105,71 @@
     grid-column: 1 / -1;
     text-align: center;
     color: var(--text-secondary);
+}
+
+.pin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.6rem;
+    padding: 0.15rem 0.6rem 0.15rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--brand-blue);
+    background: var(--brand-soft);
+
+    mat-icon {
+        font-size: 14px;
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.pin-toggle {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 0.6rem;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text-secondary) 35%, transparent);
+    background: var(--card-bg);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+
+    mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        transform: rotate(45deg);
+        transition: transform 0.2s ease;
+    }
+
+    &:hover:not(:disabled), &:focus-visible {
+        color: var(--brand-blue);
+        border-color: var(--brand-blue);
+    }
+
+    &.active {
+        color: var(--brand-blue);
+        border-color: var(--brand-blue);
+        background: var(--brand-soft);
+
+        mat-icon { transform: none; }
+    }
+
+    &:disabled { opacity: 0.5; cursor: wait; }
+}
+
+.pin-message {
+    margin: -1.5rem auto 1.5rem;
+    text-align: center;
+    color: var(--brand-blue);
+
+    &.error { color: #e5484d; }
 }

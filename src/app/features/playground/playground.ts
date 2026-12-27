@@ -1,6 +1,12 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { Router } from '@angular/router';
+import { getSiteSettings, postToApi } from '../../core/data/api';
+import { AuthService } from '../../core/services/auth';
 import { Reveal } from '../../shared/reveal/reveal';
+
+// Shown pinned until the admin saves a pin list on the backend.
+export const DEFAULT_PINS = ['mini-projects/PatternRecognition.html'];
 
 // Games live in the separate retro-games repo, served by its own GitHub Pages site.
 const GAMES = 'https://i-am-mallikarjuna.github.io/retro-games';
@@ -12,7 +18,10 @@ const GAMES = 'https://i-am-mallikarjuna.github.io/retro-games';
   templateUrl: './playground.html',
   styleUrl: './playground.scss',
 })
-export class Playground {
+export class Playground implements OnInit {
+  private auth = inject(AuthService);
+  private router = inject(Router);
+
   readonly projects = [
     { emoji: '🌌', title: 'Starship Tunnel 3D', path: `${GAMES}/Starship%20Tunnel%203D.html`, description: '3D neon remake of the cave shooter, with portals between missions.' },
     { emoji: '💠', title: 'Arc Reactor', path: `${GAMES}/arc-reactor/`, description: 'Animated 3D arc reactor built in the three.js editor.' },
@@ -47,10 +56,69 @@ export class Playground {
   ];
 
   readonly query = signal('');
+  readonly pinned = signal<string[]>(DEFAULT_PINS);
+  readonly isAdmin = signal(false);
+  readonly isSaving = signal(false);
+  readonly message = signal<{ text: string; error?: boolean } | null>(null);
+
+  // Pinned items come first, in the order they were pinned; search still applies to both groups.
   readonly filteredProjects = computed(() => {
     const q = this.query().trim().toLowerCase();
-    return q
+    const matches = q
       ? this.projects.filter((p) => `${p.title} ${p.description}`.toLowerCase().includes(q))
       : this.projects;
+    const pins = this.pinned();
+    const rank = (path: string) => {
+      const i = pins.indexOf(path);
+      return i === -1 ? pins.length : i;
+    };
+    return [...matches].sort((a, b) => rank(a.path) - rank(b.path));
   });
+
+  async ngOnInit() {
+    this.auth.isLoggedIn().then((ok) => this.isAdmin.set(ok));
+    try {
+      const { pinnedPlayground } = await getSiteSettings();
+      if (pinnedPlayground) this.pinned.set(pinnedPlayground);
+    } catch {
+      // Keep the default pins when the settings endpoint is unreachable.
+    }
+  }
+
+  isPinned(path: string): boolean {
+    return this.pinned().includes(path);
+  }
+
+  async togglePin(path: string) {
+    if (this.isSaving()) return;
+    const previous = this.pinned();
+    const next = previous.includes(path) ? previous.filter((p) => p !== path) : [...previous, path];
+    this.pinned.set(next);
+    this.isSaving.set(true);
+    this.message.set(null);
+    try {
+      const res = await postToApi<{ ok: boolean; error?: string }>({
+        action: 'setPlaygroundPins',
+        token: this.auth.token,
+        pins: next,
+      });
+      if (res.error === 'unauthorized') {
+        this.pinned.set(previous);
+        this.auth.logout();
+        this.isAdmin.set(false);
+        this.router.navigate(['/login'], { queryParams: { returnUrl: '/playground' } });
+        return;
+      }
+      if (!res.ok) throw new Error(res.error);
+      this.message.set({ text: 'Saved. Everyone will see this order.' });
+    } catch {
+      this.pinned.set(previous);
+      this.message.set({
+        text: 'Could not save pins. Make sure the Apps Script backend supports "setPlaygroundPins".',
+        error: true,
+      });
+    } finally {
+      this.isSaving.set(false);
+    }
+  }
 }

@@ -6,6 +6,7 @@ Personal portfolio of Mallikarjuna — .NET Full Stack Developer — built with 
 
 - Eight switchable themes (Light, Dark, Enterprise, Developer, Minimalist, Iron Man, Batman, Doctor Doom) driven by CSS variables in `src/styles.scss`
 - Animated hero, skills, featured projects with case-study dialogs, and a searchable "Playground" of mini projects
+- Admin-only global pins for the Playground: when logged in, a pin button on each card saves the order for every visitor via the `setPlaygroundPins` Apps Script action (pins come back as `pinnedPlayground` from `?action=settings`)
 - Scroll-reveal animations (`src/app/shared/reveal`) that respect `prefers-reduced-motion`
 - Profile, project and skill content lives in `src/app/core/data/profile.ts`
 

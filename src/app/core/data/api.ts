@@ -3,6 +3,8 @@ export const THOUGHTS_API_URL =
 
 export interface SiteSettings {
   defaultTheme: string | null;
+  /** Playground item paths pinned by the admin; null when the backend doesn't store pins (yet). */
+  pinnedPlayground: string[] | null;
 }
 
 // text/plain keeps the request "simple", so Apps Script doesn't need a CORS preflight.
@@ -20,5 +22,9 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   const response = await fetch(`${THOUGHTS_API_URL}?action=settings`);
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   const data = await response.json();
-  return { defaultTheme: typeof data?.defaultTheme === 'string' ? data.defaultTheme : null };
+  const pins = data?.pinnedPlayground;
+  return {
+    defaultTheme: typeof data?.defaultTheme === 'string' ? data.defaultTheme : null,
+    pinnedPlayground: Array.isArray(pins) ? pins.filter((p): p is string => typeof p === 'string') : null,
+  };
 }
