@@ -38,7 +38,8 @@
       text-align: center;
     }
 
-    .hint { margin: 0 0 16px; color: var(--muted); text-align: center; font-size: 0.95rem; }
+    .hint { margin: 0 0 6px; color: var(--muted); text-align: center; font-size: 0.95rem; max-width: 560px; }
+    .status { margin: 0 0 14px; color: var(--accent); text-align: center; font-size: 0.85rem; }
 
     .wrap { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
 
@@ -74,8 +75,9 @@
     .result .name.unsure { color: var(--accent); text-shadow: none; font-size: 1.3rem; }
     .result .score { color: var(--muted); margin-top: 2px; }
 
-    .bars { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-    .bar { display: grid; grid-template-columns: 110px 1fr 48px; align-items: center; gap: 8px; font-size: 0.9rem; }
+    .also { margin-top: 10px; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    .bars { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .bar { display: grid; grid-template-columns: minmax(0, 150px) 1fr 48px; align-items: center; gap: 8px; font-size: 0.9rem; }
     .bar .track { height: 8px; background: #13261a; border-radius: 4px; overflow: hidden; }
     .bar .fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--accent)); border-radius: 4px; transition: width 0.4s; }
     .bar span:first-child { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -109,7 +111,19 @@
       min-width: 180px;
     }
 
-    h2 { font-size: 1rem; color: var(--muted); margin: 10px 0 6px; font-weight: 600; }
+    h2 { font-size: 1rem; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+    h2 small { font-weight: 400; font-size: 0.8rem; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 0.85rem; }
+
+    details { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+    summary { cursor: pointer; font-size: 0.9rem; }
+    .names { margin: 10px 0 2px; color: var(--muted); font-size: 0.85rem; line-height: 1.6; }
+
+    .empty { margin: 0; color: var(--muted); font-size: 0.9rem; grid-column: 1 / -1; }
+    .credit { margin: 18px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1.5; }
+    .credit a { color: var(--brand); }
 
     .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; }
 
@@ -144,8 +158,10 @@
 </head>
 
 <body>
+<body>
   <h1>🔮 Pattern Recognition</h1>
-  <p class="hint" id="hint">Draw a shape in one stroke, then lift your finger or mouse.</p>
+  <p class="hint" id="hint">Draw anything: a letter, a number, or a fish, house, sun… Use as many strokes as you like.</p>
+  <p class="status" id="status" aria-live="polite">🧠 Loading the drawing model (2 MB)…</p>
 
   <div class="wrap">
     <div class="pad" id="padWrap">
@@ -156,232 +172,255 @@
     <div class="result" id="result" aria-live="polite"></div>
 
     <div class="teach-form" id="teachForm">
-      <input id="teachName" maxlength="24" placeholder="Name this shape" autocomplete="off">
+      <input id="teachName" maxlength="24" placeholder="Name this drawing" autocomplete="off">
       <button class="primary" id="saveBtn">Save</button>
       <button id="cancelBtn">Cancel</button>
     </div>
 
     <div class="actions">
+      <button id="undoBtn">↶ Undo</button>
       <button id="clearBtn">Clear</button>
-      <button class="gold" id="teachBtn">✨ Teach a new shape</button>
+      <button class="gold" id="teachBtn">✨ Teach me something</button>
     </div>
 
     <div>
-      <h2>Shapes I know</h2>
+      <h2>What I know</h2>
+      <div class="chips">
+        <span class="chip">🔤 Letters A–Z, a–z</span>
+        <span class="chip">🔢 Numbers 0–9</span>
+        <span class="chip">❤️ Heart · ✓ Check · ∞ Infinity</span>
+      </div>
+      <details id="drawingsList">
+        <summary>🖼️ <span id="drawingCount">345</span> everyday drawings (fish, house, sun, cloud, bird…)</summary>
+        <p class="names" id="drawingNames"></p>
+      </details>
+      <h2>Taught by you <small>(saved in this browser)</small></h2>
       <div class="gallery" id="gallery"></div>
     </div>
-  </div>
 
+    <p class="credit">
+      Drawings are recognized by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a>
+      (ml5.js, MIT), trained on Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a>
+      dataset (CC BY 4.0). Letters use the $P point-cloud recognizer. Everything runs in your browser.
+    </p>
+  </div>
   <script>
     (function () {
-      // ---- $1 Unistroke Recognizer (Wobbrock, Wilson & Li, 2007) ----
-      const N = 64;
-      const SIZE = 250;
-      const HALF_DIAGONAL = 0.5 * Math.sqrt(2 * SIZE * SIZE);
-      const ANGLE_RANGE = (45 * Math.PI) / 180;
-      const ANGLE_PRECISION = (2 * Math.PI) / 180;
-      const PHI = 0.5 * (Math.sqrt(5) - 1);
-      const MIN_SCORE = 0.8;
+      const P = (x, y) => ({ x, y });
+      const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
       const STORAGE_KEY = 'patternRecognition.custom';
       const MAX_CUSTOM = 50;
-
-      const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-
-      function pathLength(pts) {
-        let d = 0;
-        for (let i = 1; i < pts.length; i++) d += dist(pts[i - 1], pts[i]);
-        return d;
-      }
-
-      function resample(points, n) {
-        const pts = points.map((p) => ({ x: p.x, y: p.y }));
-        const interval = pathLength(pts) / (n - 1);
-        const out = [pts[0]];
-        let acc = 0;
-        for (let i = 1; i < pts.length; i++) {
-          const d = dist(pts[i - 1], pts[i]);
-          if (acc + d >= interval && d > 0) {
-            const t = (interval - acc) / d;
-            const q = { x: pts[i - 1].x + t * (pts[i].x - pts[i - 1].x), y: pts[i - 1].y + t * (pts[i].y - pts[i - 1].y) };
-            out.push(q);
-            pts.splice(i, 0, q);
-            acc = 0;
-          } else {
-            acc += d;
-          }
-        }
-        while (out.length < n) out.push(pts[pts.length - 1]);
-        return out.slice(0, n);
-      }
-
-      function centroid(pts) {
-        let x = 0, y = 0;
-        for (const p of pts) { x += p.x; y += p.y; }
-        return { x: x / pts.length, y: y / pts.length };
-      }
-
-      function rotateBy(pts, angle) {
-        const c = centroid(pts), cos = Math.cos(angle), sin = Math.sin(angle);
-        return pts.map((p) => ({
-          x: (p.x - c.x) * cos - (p.y - c.y) * sin + c.x,
-          y: (p.x - c.x) * sin + (p.y - c.y) * cos + c.y,
-        }));
-      }
+      const MODEL_DIR = 'doodlenet/';
 
       function bounds(pts) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const p of pts) {
-          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
         }
         return { minX, minY, w: maxX - minX, h: maxY - minY };
       }
 
-      function scaleTo(pts, size) {
-        const b = bounds(pts);
-        const w = Math.max(b.w, 1e-6), h = Math.max(b.h, 1e-6);
-        return pts.map((p) => ({ x: (p.x * size) / w, y: (p.y * size) / h }));
-      }
+      const strokeLength = (s) => s.reduce((d, p, i) => (i ? d + dist(s[i - 1], p) : 0), 0);
 
-      function translateToOrigin(pts) {
-        const c = centroid(pts);
-        return pts.map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
-      }
+      // ---- $P point-cloud recognizer (Vatavu, Anthony & Wobbrock, 2012) ----
+      // Works with any number of strokes, drawn in any order or direction.
+      const NP = 32;
 
-      // Indicative angle: centroid to first point. If the stroke starts at its own centre (e.g. an
-      // infinity sign drawn from the middle) that angle is unstable, so use the starting direction.
-      function indicativeAngle(pts) {
-        const c = centroid(pts), b = bounds(pts);
-        if (dist(c, pts[0]) < 0.12 * Math.hypot(b.w, b.h)) {
-          return Math.atan2(pts[6].y - pts[0].y, pts[6].x - pts[0].x);
-        }
-        return Math.atan2(c.y - pts[0].y, c.x - pts[0].x);
-      }
-
-      function normalize(points) {
-        let pts = resample(points, N);
-        pts = rotateBy(pts, -indicativeAngle(pts));
-        return translateToOrigin(scaleTo(pts, SIZE));
-      }
-
-      function pathDistance(a, b) {
-        let d = 0;
-        for (let i = 0; i < a.length; i++) d += dist(a[i], b[i]);
-        return d / a.length;
-      }
-
-      function distanceAtBestAngle(pts, tpl) {
-        let a = -ANGLE_RANGE, b = ANGLE_RANGE;
-        let x1 = PHI * a + (1 - PHI) * b, f1 = pathDistance(rotateBy(pts, x1), tpl);
-        let x2 = (1 - PHI) * a + PHI * b, f2 = pathDistance(rotateBy(pts, x2), tpl);
-        while (Math.abs(b - a) > ANGLE_PRECISION) {
-          if (f1 < f2) {
-            b = x2; x2 = x1; f2 = f1;
-            x1 = PHI * a + (1 - PHI) * b; f1 = pathDistance(rotateBy(pts, x1), tpl);
-          } else {
-            a = x1; x1 = x2; f1 = f2;
-            x2 = (1 - PHI) * a + PHI * b; f2 = pathDistance(rotateBy(pts, x2), tpl);
+      function pResample(strokes) {
+        const total = strokes.reduce((d, s) => d + strokeLength(s), 0);
+        const interval = total / (NP - 1);
+        const out = [];
+        let acc = 0;
+        for (const s of strokes) {
+          if (!s.length) continue;
+          let prev = s[0];
+          if (!out.length) out.push(prev);
+          for (let i = 1; i < s.length; i++) {
+            let cur = s[i];
+            let d = dist(prev, cur);
+            while (d > 0 && acc + d >= interval && out.length < NP) {
+              const t = (interval - acc) / d;
+              prev = P(prev.x + t * (cur.x - prev.x), prev.y + t * (cur.y - prev.y));
+              out.push(prev);
+              d = dist(prev, cur);
+              acc = 0;
+            }
+            acc += d;
+            prev = cur;
           }
         }
-        return Math.min(f1, f2);
-      }
-
-      // Best score per shape name, highest first.
-      function recognize(points) {
-        const pts = normalize(points);
-        const best = new Map();
-        for (const t of templates) {
-          const score = 1 - distanceAtBestAngle(pts, t.normalized) / HALF_DIAGONAL;
-          if (!best.has(t.name) || best.get(t.name) < score) best.set(t.name, score);
-        }
-        return [...best.entries()].map(([name, score]) => ({ name, score: Math.max(0, score) })).sort((a, b) => b.score - a.score);
-      }
-
-      // ---- Built-in shapes (unit square, y down), with common start points and directions ----
-      const P = (x, y) => ({ x, y });
-
-      function closedVariants(ring, starts) {
-        const out = [];
-        for (const s of starts) {
-          const path = ring.slice(s).concat(ring.slice(0, s + 1));
-          out.push(path, path.slice().reverse());
-        }
+        const last = strokes[strokes.length - 1];
+        while (out.length < NP) out.push(last[last.length - 1]);
         return out;
       }
 
-      function arc(cx, cy, rx, ry, from, to, steps) {
-        const pts = [];
-        for (let i = 0; i <= steps; i++) {
-          const a = from + ((to - from) * i) / steps;
-          pts.push(P(cx + rx * Math.cos(a), cy + ry * Math.sin(a)));
+      function pNormalize(strokes) {
+        const pts = pResample(strokes);
+        const b = bounds(pts);
+        const size = Math.max(b.w, b.h, 1e-6);
+        let cx = 0, cy = 0;
+        const scaled = pts.map((p) => P((p.x - b.minX) / size, (p.y - b.minY) / size));
+        for (const p of scaled) { cx += p.x; cy += p.y; }
+        cx /= NP; cy /= NP;
+        return scaled.map((p) => P(p.x - cx, p.y - cy));
+      }
+
+      function cloudDistance(a, b, start) {
+        const matched = new Uint8Array(NP);
+        let sum = 0, i = start;
+        do {
+          let best = Infinity, index = -1;
+          for (let j = 0; j < NP; j++) {
+            if (matched[j]) continue;
+            const d = dist(a[i], b[j]);
+            if (d < best) { best = d; index = j; }
+          }
+          matched[index] = 1;
+          sum += (1 - ((i - start + NP) % NP) / NP) * best;
+          i = (i + 1) % NP;
+        } while (i !== start);
+        return sum;
+      }
+
+      function greedyCloudMatch(a, b) {
+        const step = Math.floor(Math.pow(NP, 0.5));
+        let min = Infinity;
+        for (let i = 0; i < NP; i += step) {
+          min = Math.min(min, cloudDistance(a, b, i), cloudDistance(b, a, i));
         }
-        return pts;
+        return min;
       }
 
-      function curve(fn, from, to, steps) {
-        const pts = [];
-        for (let i = 0; i <= steps; i++) pts.push(fn(from + ((to - from) * i) / steps));
-        return pts;
+      // Best (lowest) distance per label.
+      function pRecognize(strokes) {
+        const cloud = pNormalize(strokes);
+        const best = new Map();
+        for (const t of templates) {
+          const d = greedyCloudMatch(cloud, t.cloud);
+          const prev = best.get(t.label);
+          if (!prev || d < prev.d) best.set(t.label, { label: t.label, kind: t.kind, strokes: t.strokes, d });
+        }
+        return [...best.values()].sort((x, y) => x.d - y.d);
       }
 
-      const circleRing = arc(0.5, 0.5, 0.5, 0.5, -Math.PI / 2, (3 * Math.PI) / 2, 48).slice(0, 48);
-      const star = [0, 2, 4, 1, 3].map((k) => {
-        const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5;
-        return P(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
-      });
-      const heart = (t) => {
-        const s = Math.sin(t);
-        return P(16 * s * s * s, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)));
-      };
-      const infinity = (t) => {
-        const d = 1 + Math.sin(t) ** 2;
-        return P(Math.cos(t) / d, (Math.sin(t) * Math.cos(t)) / d);
-      };
-      const dBowl = arc(0, 0.5, 0.9, 0.5, Math.PI / 2, -Math.PI / 2, 32);
+      // ---- Built-in letters, numbers and shapes ----
+      // Tiny path language in a box with y pointing down:
+      //   "M x,y"  start a stroke    "L x,y"  line to
+      //   "A cx,cy,rx,ry,from,to"     elliptical arc, angles in degrees (0 = right, 90 = down)
+      //   "|"      starts a new stroke
+      function parsePath(spec) {
+        return spec.split('|').map((part) => {
+          const pts = [];
+          for (const m of part.matchAll(/([MLA])\s*([-\d.,\s]+)/g)) {
+            const n = m[2].split(',').map(Number);
+            if (m[1] === 'A') {
+              const [cx, cy, rx, ry, from, to] = n;
+              const steps = Math.max(4, Math.round(Math.abs(to - from) / 10));
+              for (let i = 0; i <= steps; i++) {
+                const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+                pts.push(P(cx + rx * Math.cos(a), cy + ry * Math.sin(a)));
+              }
+            } else {
+              pts.push(P(n[0], n[1]));
+            }
+          }
+          return pts;
+        });
+      }
 
-      const BUILT_IN = {
-        Circle: closedVariants(circleRing, [0, 12, 24, 36]),
-        Triangle: closedVariants([P(0.5, 0), P(1, 1), P(0, 1)], [0, 1, 2]),
-        Square: closedVariants([P(0, 0), P(1, 0), P(1, 1), P(0, 1)], [0, 1, 2, 3]),
-        Star: closedVariants(star, [0, 1, 2, 3, 4]),
-        Heart: [
-          curve(heart, 0, 2 * Math.PI, 64), curve(heart, 0, -2 * Math.PI, 64),
-          curve(heart, Math.PI, 3 * Math.PI, 64), curve(heart, Math.PI, -Math.PI, 64),
-        ],
-        'Check ✓': [[P(0, 0.55), P(0.35, 1), P(1, 0)]],
-        Zigzag: [
-          [P(0, 0), P(0.25, 1), P(0.5, 0), P(0.75, 1), P(1, 0)],
-          [P(0, 1), P(0.25, 0), P(0.5, 1), P(0.75, 0), P(1, 1)],
-          [P(1, 0), P(0.75, 1), P(0.5, 0), P(0.25, 1), P(0, 0)],
-          [P(1, 1), P(0.75, 0), P(0.5, 1), P(0.25, 0), P(0, 1)],
-        ],
-        'Lightning ⚡': [
-          [P(0.65, 0), P(0.2, 0.55), P(0.75, 0.45), P(0.3, 1)],
-          [P(0.3, 1), P(0.75, 0.45), P(0.2, 0.55), P(0.65, 0)],
-        ],
-        'Letter D': [
-          [P(0, 0), P(0, 1)].concat(dBowl),
-          dBowl.slice().reverse().concat([P(0, 1), P(0, 0)]),
-          [P(0, 1), P(0, 0)].concat(dBowl.slice().reverse()),
-        ],
-        Infinity: [
-          curve(infinity, 0, 2 * Math.PI, 64), curve(infinity, 0, -2 * Math.PI, 64),
-          curve(infinity, Math.PI / 2, Math.PI / 2 + 2 * Math.PI, 64), curve(infinity, Math.PI / 2, Math.PI / 2 - 2 * Math.PI, 64),
-        ],
-      };
+      const DOT = (x, y) => `M${x},${y} L${x + 0.02},${y + 0.02}`;
+      const LETTER = 'letter', NUMBER = 'number', SHAPE = 'shape';
+      const BUILT_IN = [
+        // Upper case
+        ['A', LETTER, 'M0,1 L0.4,0 L0.8,1 | M0.18,0.58 L0.62,0.58'],
+        ['B', LETTER, 'M0,0 L0,1 | M0,0 L0.35,0 A0.35,0.25,0.3,0.25,-90,90 L0,0.5 | M0,0.5 L0.38,0.5 A0.38,0.75,0.34,0.25,-90,90 L0,1'],
+        ['C', LETTER, 'A0.45,0.5,0.45,0.5,-45,-315'],
+        ['D', LETTER, 'M0,0 L0,1 | M0,0 L0.25,0 A0.25,0.5,0.5,0.5,-90,90 L0,1'],
+        ['E', LETTER, 'M0.7,0 L0,0 L0,1 L0.7,1 | M0,0.5 L0.55,0.5'],
+        ['F', LETTER, 'M0.7,0 L0,0 L0,1 | M0,0.5 L0.55,0.5'],
+        ['G', LETTER, 'A0.5,0.5,0.5,0.5,-45,-360 L0.55,0.5'],
+        ['H', LETTER, 'M0,0 L0,1 | M0.75,0 L0.75,1 | M0,0.5 L0.75,0.5'],
+        ['I', LETTER, 'M0,0 L0.5,0 | M0.25,0 L0.25,1 | M0,1 L0.5,1'],
+        ['J', LETTER, 'M0.6,0 L0.6,0.7 A0.3,0.7,0.3,0.3,0,180'],
+        ['K', LETTER, 'M0,0 L0,1 | M0.7,0 L0,0.55 L0.7,1'],
+        ['L', LETTER, 'M0,0 L0,1 L0.65,1'],
+        ['M', LETTER, 'M0,1 L0,0 L0.45,0.65 L0.9,0 L0.9,1'],
+        ['N', LETTER, 'M0,1 L0,0 L0.75,1 L0.75,0'],
+        ['O / 0', LETTER, 'A0.4,0.5,0.4,0.5,-90,270'],
+        ['P', LETTER, 'M0,1 L0,0 L0.35,0 A0.35,0.27,0.35,0.27,-90,90 L0,0.54'],
+        ['Q', LETTER, 'A0.45,0.45,0.45,0.45,-90,270 | M0.55,0.7 L0.95,1'],
+        ['R', LETTER, 'M0,1 L0,0 L0.35,0 A0.35,0.27,0.35,0.27,-90,90 L0,0.54 | M0.3,0.54 L0.75,1'],
+        ['S', LETTER, 'A0.38,0.25,0.36,0.25,-20,-270 A0.38,0.75,0.38,0.25,-90,160'],
+        ['T', LETTER, 'M0,0 L0.8,0 | M0.4,0 L0.4,1'],
+        ['U', LETTER, 'M0,0 L0,0.6 A0.38,0.6,0.38,0.4,180,0 L0.76,0'],
+        ['V', LETTER, 'M0,0 L0.4,1 L0.8,0'],
+        ['W', LETTER, 'M0,0 L0.25,1 L0.5,0.3 L0.75,1 L1,0'],
+        ['X', LETTER, 'M0,0 L0.8,1 | M0.8,0 L0,1'],
+        ['Y', LETTER, 'M0,0 L0.4,0.5 L0.8,0 | M0.4,0.5 L0.4,1'],
+        ['Z', LETTER, 'M0,0 L0.75,0 L0,1 L0.75,1'],
+        // Lower case letters that look different from their capitals
+        ['a', LETTER, 'A0.32,0.5,0.32,0.5,-30,330 | M0.64,0 L0.64,1'],
+        ['a', LETTER, 'A0.32,0.5,0.32,0.5,-90,270 L0.64,0 L0.64,1 L0.72,1'],
+        ['b', LETTER, 'M0,0 L0,1 | A0.3,0.72,0.3,0.28,180,540'],
+        ['d', LETTER, 'A0.3,0.72,0.3,0.28,0,360 | M0.6,0 L0.6,1'],
+        ['e', LETTER, 'M0,0.5 L0.7,0.5 A0.35,0.5,0.35,0.5,0,-320'],
+        ['f', LETTER, 'A0.42,0.18,0.22,0.18,-20,-180 L0.2,1 | M0,0.42 L0.5,0.42'],
+        ['g', LETTER, 'A0.3,0.28,0.3,0.28,0,360 | M0.6,0 L0.6,0.8 A0.3,0.8,0.3,0.2,0,160'],
+        ['h', LETTER, 'M0,0 L0,1 | M0,0.62 A0.3,0.62,0.3,0.22,180,360 L0.6,1'],
+        ['i', LETTER, 'M0,0.32 L0,1 | ' + DOT(0, 0.05)],
+        ['j', LETTER, 'M0.4,0.32 L0.4,0.85 A0.2,0.85,0.2,0.15,0,160 | ' + DOT(0.4, 0.05)],
+        ['l / I / 1', LETTER, 'M0,0 L0,1'],
+        ['m', LETTER, 'M0,0 L0,0.7 | M0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7 | M0.6,0.22 A0.9,0.22,0.3,0.22,180,360 L1.2,0.7'],
+        ['m', LETTER, 'M0,0.7 L0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7 L0.6,0.22 A0.9,0.22,0.3,0.22,180,360 L1.2,0.7'],
+        ['m', LETTER, 'M0,0 L0,0.7 | M0,0.2 A0.2,0.2,0.2,0.2,180,360 L0.4,0.7 | M0.4,0.2 A0.6,0.2,0.2,0.2,180,360 L0.8,0.7'],
+        ['m', LETTER, 'M0,0.7 L0,0.2 A0.2,0.2,0.2,0.2,180,360 L0.4,0.7 L0.4,0.2 A0.6,0.2,0.2,0.2,180,360 L0.8,0.7'],
+        ['n', LETTER, 'M0,0 L0,0.7 | M0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7'],
+        ['n', LETTER, 'M0,0.7 L0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7'],
+        ['q', LETTER, 'A0.3,0.28,0.3,0.28,0,360 | M0.6,0 L0.6,1'],
+        ['r', LETTER, 'M0,0 L0,0.7 | M0,0.28 A0.28,0.28,0.28,0.22,180,320'],
+        ['t', LETTER, 'M0.25,0 L0.25,0.85 A0.45,0.85,0.2,0.15,180,45 | M0,0.3 L0.55,0.3'],
+        ['u', LETTER, 'M0,0 L0,0.45 A0.3,0.45,0.3,0.25,180,0 | M0.6,0 L0.6,0.7'],
+        ['y', LETTER, 'M0,0 L0.35,0.55 | M0.7,0 L0.2,1'],
+        ['y', LETTER, 'M0,0 L0,0.3 A0.3,0.3,0.3,0.22,180,0 | M0.6,0 L0.6,0.8 A0.3,0.8,0.3,0.2,0,160'],
+        // Numbers
+        ['1', NUMBER, 'M0.05,0.22 L0.35,0 L0.35,1'],
+        ['1', NUMBER, 'M0.05,0.22 L0.35,0 L0.35,1 | M0.05,1 L0.65,1'],
+        ['2', NUMBER, 'A0.35,0.3,0.35,0.3,200,400 L0,1 L0.75,1'],
+        ['3', NUMBER, 'A0.35,0.25,0.35,0.25,200,450 | A0.35,0.75,0.38,0.25,270,520'],
+        ['3', NUMBER, 'A0.35,0.25,0.35,0.25,200,450 A0.35,0.75,0.38,0.25,270,520'],
+        ['4', NUMBER, 'M0.55,1 L0.55,0 L0,0.65 L0.8,0.65'],
+        ['4', NUMBER, 'M0,0 L0,0.6 L0.75,0.6 | M0.55,0 L0.55,1'],
+        ['5', NUMBER, 'M0.7,0 L0.1,0 L0.05,0.45 A0.36,0.68,0.36,0.32,215,520'],
+        ['6', NUMBER, 'A0.42,0.6,0.42,0.6,-60,-180 A0.4,0.72,0.4,0.28,180,540'],
+        ['7', NUMBER, 'M0,0 L0.75,0 L0.25,1'],
+        ['8', NUMBER, 'A0.35,0.25,0.3,0.25,0,360 | A0.35,0.72,0.35,0.28,0,360'],
+        ['9', NUMBER, 'A0.35,0.28,0.35,0.28,0,360 | M0.7,0.28 L0.62,1'],
+        // Shapes the drawing model doesn't know
+        ['Heart ❤️', SHAPE, 'M0.5,0.3 A0.27,0.27,0.24,0.24,0,-200 L0.5,1 | M0.5,0.3 A0.73,0.27,0.24,0.24,180,380 L0.5,1'],
+        ['Check ✓', SHAPE, 'M0,0.55 L0.35,1 L1,0'],
+        ['Infinity ∞', SHAPE, 'A0.25,0.25,0.25,0.25,0,360 | A0.75,0.25,0.25,0.25,180,540'],
+      ];
 
       // ---- Templates (built-in + taught, saved in this browser) ----
       let templates = [];
       let custom = loadCustom();
 
+      function validPoint(p) { return Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]); }
+
       function loadCustom() {
         try {
           const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
           if (!Array.isArray(data)) return [];
-          return data.filter((c) =>
-            c && typeof c.name === 'string' && c.name.trim() && Array.isArray(c.points) && c.points.length >= 2 &&
-            c.points.every((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
-          ).slice(0, MAX_CUSTOM).map((c) => ({ name: c.name.trim().slice(0, 24), points: c.points.map(([x, y]) => P(x, y)) }));
+          return data.map((c) => {
+            if (!c || typeof c.name !== 'string' || !c.name.trim()) return null;
+            // Older versions stored a single stroke as "points".
+            const raw = Array.isArray(c.strokes) ? c.strokes : Array.isArray(c.points) ? [c.points] : null;
+            if (!raw || !raw.every((s) => Array.isArray(s) && s.length && s.every(validPoint))) return null;
+            const strokes = raw.map((s) => s.map(([x, y]) => P(x, y)));
+            if (strokes.reduce((n, s) => n + s.length, 0) < 2) return null;
+            return { name: c.name.trim().slice(0, 24), strokes };
+          }).filter(Boolean).slice(0, MAX_CUSTOM);
         } catch {
           return [];
         }
@@ -391,20 +430,192 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(custom.map((c) => ({
             name: c.name,
-            points: c.points.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]),
+            strokes: c.strokes.map((s) => s.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10])),
           }))));
         } catch {
-          // Storage full or blocked (private mode): the shape still works until the page closes.
+          // Storage full or blocked (private mode): the drawing still works until the page closes.
         }
       }
 
+      // Keeps saved drawings small: at most ~160 points in total.
+      function thin(strokes) {
+        const total = strokes.reduce((n, s) => n + s.length, 0);
+        const step = Math.max(1, Math.ceil(total / 160));
+        return strokes.map((s) => s.filter((_, i) => i % step === 0 || i === s.length - 1));
+      }
+
       function buildTemplates() {
-        templates = [];
-        for (const [name, variants] of Object.entries(BUILT_IN)) {
-          for (const v of variants) templates.push({ name, normalized: normalize(v) });
-        }
-        for (const c of custom) templates.push({ name: c.name, normalized: normalize(c.points) });
+        templates = BUILT_IN.map(([label, kind, spec]) => {
+          const strokes = parsePath(spec);
+          return { label, kind, strokes: strokes.length, cloud: pNormalize(strokes) };
+        });
+        for (const c of custom) templates.push({ label: c.name, kind: 'custom', strokes: c.strokes.length, cloud: pNormalize(c.strokes) });
         renderGallery();
+      }
+
+      // ---- DoodleNet: 345 Quick, Draw! categories, run in plain JS (no TensorFlow download) ----
+      let net = null;
+      let labels = [];
+
+      async function loadModel() {
+        const [json, buf, names] = await Promise.all([
+          fetch(MODEL_DIR + 'model.json').then((r) => (r.ok ? r.json() : Promise.reject())),
+          fetch(MODEL_DIR + 'group1-shard1of1.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())),
+          fetch(MODEL_DIR + 'class_names.txt').then((r) => (r.ok ? r.text() : Promise.reject())),
+        ]);
+        const w = {};
+        let offset = 0;
+        for (const spec of json.weightsManifest[0].weights) {
+          const n = spec.shape.reduce((a, b) => a * b, 1);
+          w[spec.name] = new Float32Array(buf, offset, n);
+          offset += n * 4;
+        }
+        labels = names.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (labels.length !== 345 || offset !== buf.byteLength) throw new Error('Unexpected model files');
+        net = w;
+      }
+
+      // 3x3 "same" convolution + ReLU, channels last (Keras layout).
+      function conv(input, h, w, cin, k, b, cout) {
+        const out = new Float32Array(h * w * cout);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * cout;
+          for (let c = 0; c < cout; c++) out[o + c] = b[c];
+          for (let ky = 0; ky < 3; ky++) {
+            const iy = y + ky - 1;
+            if (iy < 0 || iy >= h) continue;
+            for (let kx = 0; kx < 3; kx++) {
+              const ix = x + kx - 1;
+              if (ix < 0 || ix >= w) continue;
+              const i = (iy * w + ix) * cin, kb = (ky * 3 + kx) * cin * cout;
+              for (let ci = 0; ci < cin; ci++) {
+                const v = input[i + ci];
+                if (v === 0) continue;
+                const kr = kb + ci * cout;
+                for (let c = 0; c < cout; c++) out[o + c] += v * k[kr + c];
+              }
+            }
+          }
+          for (let c = 0; c < cout; c++) if (out[o + c] < 0) out[o + c] = 0;
+        }
+        return out;
+      }
+
+      function maxPool(input, h, w, c) {
+        const oh = h >> 1, ow = w >> 1, out = new Float32Array(oh * ow * c);
+        for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) for (let ch = 0; ch < c; ch++) {
+          const at = (yy, xx) => input[(yy * w + xx) * c + ch];
+          out[(y * ow + x) * c + ch] = Math.max(at(2 * y, 2 * x), at(2 * y, 2 * x + 1), at(2 * y + 1, 2 * x), at(2 * y + 1, 2 * x + 1));
+        }
+        return out;
+      }
+
+      function dense(input, k, b, nout) {
+        const out = Float32Array.from(b);
+        for (let i = 0; i < input.length; i++) {
+          const v = input[i];
+          if (v === 0) continue;
+          const r = i * nout;
+          for (let o = 0; o < nout; o++) out[o] += v * k[r + o];
+        }
+        return out;
+      }
+
+      function predict(img) {
+        const w = net;
+        let t = conv(img, 28, 28, 1, w['conv2d/kernel'], w['conv2d/bias'], 16);
+        t = maxPool(conv(t, 28, 28, 16, w['conv2d_1/kernel'], w['conv2d_1/bias'], 16), 28, 28, 16);
+        t = conv(t, 14, 14, 16, w['conv2d_2/kernel'], w['conv2d_2/bias'], 32);
+        t = maxPool(conv(t, 14, 14, 32, w['conv2d_3/kernel'], w['conv2d_3/bias'], 32), 14, 14, 32);
+        t = conv(t, 7, 7, 32, w['conv2d_4/kernel'], w['conv2d_4/bias'], 64);
+        t = maxPool(conv(t, 7, 7, 64, w['conv2d_5/kernel'], w['conv2d_5/bias'], 64), 7, 7, 64);
+        t = dense(t, w['dense/kernel'], w['dense/bias'], 512).map(Math.tanh);
+        const z = dense(t, w['dense_1/kernel'], w['dense_1/bias'], 345);
+        const max = Math.max(...z);
+        let sum = 0;
+        for (let i = 0; i < z.length; i++) { z[i] = Math.exp(z[i] - max); sum += z[i]; }
+        return z.map((v) => v / sum);
+      }
+
+      // Renders strokes the way Quick, Draw! bitmaps were made: centred, longest side 256,
+      // 24 units of padding, 16-unit wide white lines on black, then shrunk to 28x28.
+      const RASTER = 112;
+      const raster = document.createElement('canvas');
+      raster.width = raster.height = RASTER;
+      const rctx = raster.getContext('2d', { willReadFrequently: true });
+
+      function rasterize(strokes) {
+        const b = bounds(strokes.flat());
+        const scale = 256 / Math.max(b.w, b.h, 1);
+        const ox = (256 - b.w * scale) / 2, oy = (256 - b.h * scale) / 2;
+        const k = RASTER / 304;
+        rctx.setTransform(1, 0, 0, 1, 0, 0);
+        rctx.fillStyle = '#000';
+        rctx.fillRect(0, 0, RASTER, RASTER);
+        rctx.setTransform(k, 0, 0, k, 24 * k, 24 * k);
+        rctx.strokeStyle = rctx.fillStyle = '#fff';
+        rctx.lineWidth = 16;
+        rctx.lineCap = rctx.lineJoin = 'round';
+        for (const s of strokes) {
+          const pts = s.map((p) => P(ox + (p.x - b.minX) * scale, oy + (p.y - b.minY) * scale));
+          rctx.beginPath();
+          if (pts.length === 1) {
+            rctx.arc(pts[0].x, pts[0].y, 8, 0, Math.PI * 2);
+            rctx.fill();
+            continue;
+          }
+          pts.forEach((p, i) => (i ? rctx.lineTo(p.x, p.y) : rctx.moveTo(p.x, p.y)));
+          rctx.stroke();
+        }
+        const data = rctx.getImageData(0, 0, RASTER, RASTER).data;
+        const f = RASTER / 28, img = new Float32Array(784);
+        for (let y = 0; y < RASTER; y++) for (let x = 0; x < RASTER; x++) {
+          img[Math.floor(y / f) * 28 + Math.floor(x / f)] += data[(y * RASTER + x) * 4] / 255 / (f * f);
+        }
+        return img;
+      }
+
+      const EMOJI = {
+        airplane: '✈️', apple: '🍎', banana: '🍌', bicycle: '🚲', bird: '🐦', book: '📖', bus: '🚌',
+        butterfly: '🦋', cake: '🎂', car: '🚗', cat: '🐱', clock: '🕒', cloud: '☁️', cup: '☕', dog: '🐶',
+        duck: '🦆', 'eye': '👁️', fish: '🐟', flower: '🌸', guitar: '🎸', hat: '🎩', house: '🏠', key: '🔑',
+        leaf: '🍃', lightning: '⚡', 'light bulb': '💡', moon: '🌙', mountain: '⛰️', mushroom: '🍄',
+        pizza: '🍕', rainbow: '🌈', snake: '🐍', snowman: '⛄', 'smiley face': '🙂', star: '⭐', sun: '☀️',
+        tree: '🌳', umbrella: '☂️', 'ice cream': '🍦', bee: '🐝', spider: '🕷️', rabbit: '🐰', crown: '👑',
+        diamond: '💎', envelope: '✉️', bowtie: '🎀', 'birthday cake': '🎂', anchor: '⚓', 'hot air balloon': '🎈',
+      };
+
+      function drawingLabel(raw) {
+        const name = raw.replace(/_/g, ' ');
+        const nice = name.charAt(0).toUpperCase() + name.slice(1);
+        return EMOJI[name] ? nice + ' ' + EMOJI[name] : nice;
+      }
+
+      // ---- Putting both recognizers together ----
+      // Tuned on synthetic wobbly samples. The drawing model is often very sure about letters
+      // (T looks like a "nail", 8 like a "snowman"), so a close letter match turns its vote down.
+      const P_MID = 1.05, P_SLOPE = 0.15, EXTRA_STROKE_PENALTY = 0.4, LETTER_DAMPING = 0.95;
+      // Taught drawings come from a single example, so allow a looser match.
+      const CUSTOM_MID = 1.4;
+
+      function recognize(strokes) {
+        const guesses = new Map();
+        const add = (label, conf) => { if (!(guesses.get(label) >= conf)) guesses.set(label, conf); };
+        let letterTop = 0;
+        for (const r of pRecognize(strokes).slice(0, 4)) {
+          let conf = 1 / (1 + Math.exp((r.d - (r.kind === 'custom' ? CUSTOM_MID : P_MID)) / P_SLOPE));
+          // A drawing with many more strokes than the template (a sun's rays, a face's eyes) is something else.
+          const extra = strokes.length - (r.strokes + 1);
+          if (extra > 0) conf *= Math.pow(EXTRA_STROKE_PENALTY, extra);
+          letterTop = Math.max(letterTop, conf);
+          add((r.kind === LETTER ? 'Letter ' : r.kind === NUMBER ? 'Number ' : '') + r.label, conf);
+        }
+        if (net) {
+          const probs = predict(rasterize(strokes));
+          const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]).slice(0, 4);
+          for (const i of order) add(drawingLabel(labels[i]), probs[i] * (1 - LETTER_DAMPING * letterTop));
+        }
+        return [...guesses].map(([label, conf]) => ({ label, conf })).sort((a, b) => b.conf - a.conf);
       }
 
       // ---- Drawing pad ----
@@ -414,15 +625,17 @@
       const placeholder = document.getElementById('placeholder');
       const resultEl = document.getElementById('result');
       const hint = document.getElementById('hint');
+      const statusEl = document.getElementById('status');
       const teachForm = document.getElementById('teachForm');
       const teachName = document.getElementById('teachName');
       const teachBtn = document.getElementById('teachBtn');
 
-      let stroke = [];
+      const DEFAULT_HINT = hint.textContent;
+      const MIN_CONF = 0.4;
+      let strokes = [];
       let drawing = false;
       let teaching = false;
-      let taughtStroke = null;
-      let color = '#39e07f';
+      let timer = 0;
 
       function resize() {
         const dpr = window.devicePixelRatio || 1;
@@ -435,19 +648,24 @@
 
       function redraw() {
         const r = canvas.getBoundingClientRect();
+        const color = teaching ? '#c9a64a' : '#39e07f';
         ctx.clearRect(0, 0, r.width, r.height);
-        if (stroke.length < 2) return;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = color;
-        ctx.shadowColor = color;
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color;
         ctx.shadowBlur = 14;
         ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(stroke[0].x, stroke[0].y);
-        for (let i = 1; i < stroke.length; i++) ctx.lineTo(stroke[i].x, stroke[i].y);
-        ctx.stroke();
+        for (const s of strokes) {
+          ctx.beginPath();
+          if (s.length === 1) {
+            ctx.arc(s[0].x, s[0].y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+          s.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.stroke();
+        }
         ctx.shadowBlur = 0;
+        placeholder.style.opacity = strokes.length ? '0' : '1';
       }
 
       function pointOf(e) {
@@ -458,42 +676,43 @@
       canvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         canvas.setPointerCapture(e.pointerId);
+        clearTimeout(timer);
         drawing = true;
-        color = teaching ? '#c9a64a' : '#39e07f';
-        stroke = [pointOf(e)];
-        placeholder.style.opacity = '0';
-        if (!teaching) resultEl.textContent = '';
+        strokes.push([pointOf(e)]);
         redraw();
       });
 
       canvas.addEventListener('pointermove', (e) => {
         if (!drawing) return;
-        const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-        for (const ev of events.length ? events : [e]) stroke.push(pointOf(ev));
+        const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        const s = strokes[strokes.length - 1];
+        for (const ev of events.length ? events : [e]) s.push(pointOf(ev));
         redraw();
       });
 
       const endStroke = () => {
         if (!drawing) return;
         drawing = false;
-        if (stroke.length < 5 || pathLength(stroke) < 40) {
-          showMessage('Too small — draw a bigger shape.');
+        if (teaching) {
+          teachForm.classList.add('show');
           return;
         }
-        if (teaching) {
-          taughtStroke = resample(stroke, N);
-          teachForm.classList.add('show');
-          teachName.focus();
-        } else {
-          showResult(recognize(stroke));
-        }
+        // Wait a moment in case another stroke follows (e.g. the dot on an "i" or a roof on a house).
+        timer = setTimeout(update, 450);
       };
 
       canvas.addEventListener('pointerup', endStroke);
       canvas.addEventListener('pointercancel', endStroke);
 
-      function showMessage(text) {
-        resultEl.replaceChildren(el('div', 'score', text));
+      function drawingSize() {
+        const b = bounds(strokes.flat());
+        return Math.max(b.w, b.h);
+      }
+
+      function update() {
+        if (!strokes.length) { resultEl.textContent = ''; return; }
+        if (drawingSize() < 20) { showMessage('Too small — draw a bit bigger.'); return; }
+        showResult(recognize(strokes));
       }
 
       function el(tag, cls, text) {
@@ -503,112 +722,111 @@
         return node;
       }
 
-      function showResult(results) {
-        const top = results[0];
-        // Raw $1 scores bunch up between ~0.6 and 1, so stretch that range for display.
-        const pct = (s) => Math.round(Math.min(1, Math.max(0, (s - 0.6) / 0.4)) * 100) + '%';
+      function showMessage(text) {
+        resultEl.replaceChildren(el('div', 'score', text));
+      }
+
+      const pct = (c) => Math.round(c * 100) + '%';
+
+      function showResult(guesses) {
+        const top = guesses[0];
         resultEl.replaceChildren();
-        if (top && top.score >= MIN_SCORE) {
-          resultEl.append(el('div', 'name', top.name), el('div', 'score', pct(top.score) + ' sure'));
+        if (top && top.conf >= MIN_CONF) {
+          resultEl.append(el('div', 'name', top.label), el('div', 'score', pct(top.conf) + ' sure'));
         } else {
           resultEl.append(
             el('div', 'name unsure', 'Hmm… not sure what that is'),
-            el('div', 'score', top ? 'Closest: ' + top.name + ' (' + pct(top.score) + '). Try again, or teach it!' : '')
+            el('div', 'score', top ? 'Best guess: ' + top.label + '. Keep drawing, or teach me!' : '')
           );
         }
         const bars = el('div', 'bars');
-        for (const r of results.slice(0, 3)) {
+        for (const g of guesses.slice(top && top.conf >= MIN_CONF ? 1 : 0, 4)) {
           const row = el('div', 'bar');
           const track = el('div', 'track');
           const fill = el('div', 'fill');
-          fill.style.width = pct(r.score);
+          fill.style.width = pct(g.conf);
           track.append(fill);
-          row.append(el('span', '', r.name), track, el('span', '', pct(r.score)));
+          row.append(el('span', '', g.label), track, el('span', '', pct(g.conf)));
           bars.append(row);
         }
-        resultEl.append(bars);
+        if (bars.childElementCount) resultEl.append(el('div', 'also', 'Other guesses'), bars);
       }
 
       function clearPad() {
-        stroke = [];
+        clearTimeout(timer);
+        strokes = [];
+        resultEl.textContent = '';
         redraw();
-        placeholder.style.opacity = '1';
+        if (teaching) teachForm.classList.remove('show');
       }
 
       function setTeaching(on) {
         teaching = on;
-        taughtStroke = null;
         padWrap.classList.toggle('teaching', on);
-        teachForm.classList.remove('show');
         teachName.value = '';
-        teachBtn.textContent = on ? 'Stop teaching' : '✨ Teach a new shape';
-        hint.textContent = on
-          ? 'Teaching mode: draw the new shape in one stroke, then give it a name.'
-          : 'Draw a shape in one stroke, then lift your finger or mouse.';
-        resultEl.textContent = '';
+        teachBtn.textContent = on ? 'Stop teaching' : '✨ Teach me something';
+        hint.textContent = on ? 'Teaching mode: draw it (any number of strokes), then give it a name.' : DEFAULT_HINT;
         clearPad();
       }
 
       function saveTaught() {
         const name = teachName.value.trim().slice(0, 24);
-        if (!name || !taughtStroke) { teachName.focus(); return; }
+        if (!name || !strokes.length) { teachName.focus(); return; }
         if (custom.length >= MAX_CUSTOM) custom.shift();
-        custom.push({ name, points: taughtStroke });
+        custom.push({ name, strokes: thin(strokes) });
         saveCustom();
         buildTemplates();
         setTeaching(false);
         showMessage('Learned “' + name + '”! Draw it again to test.');
       }
 
-      document.getElementById('clearBtn').addEventListener('click', () => {
-        resultEl.textContent = '';
-        clearPad();
-        if (teaching) { taughtStroke = null; teachForm.classList.remove('show'); }
+      document.getElementById('clearBtn').addEventListener('click', clearPad);
+      document.getElementById('undoBtn').addEventListener('click', () => {
+        clearTimeout(timer);
+        strokes.pop();
+        redraw();
+        if (teaching) teachForm.classList.toggle('show', strokes.length > 0);
+        else update();
       });
       teachBtn.addEventListener('click', () => setTeaching(!teaching));
       document.getElementById('saveBtn').addEventListener('click', saveTaught);
       document.getElementById('cancelBtn').addEventListener('click', () => setTeaching(false));
       teachName.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTaught(); });
 
-      // ---- Gallery of known shapes ----
-      function drawThumb(c, pts, stroke) {
+      // ---- What I know ----
+      function drawThumb(c, strokeList) {
         const g = c.getContext('2d');
         const dpr = window.devicePixelRatio || 1;
         c.width = c.height = 56 * dpr;
         g.scale(dpr, dpr);
-        const b = bounds(pts);
+        const b = bounds(strokeList.flat());
         const s = 44 / Math.max(b.w, b.h, 1e-6);
         const ox = (56 - b.w * s) / 2, oy = (56 - b.h * s) / 2;
-        g.strokeStyle = stroke;
+        g.strokeStyle = '#c9a64a';
         g.lineWidth = 2.5;
         g.lineCap = g.lineJoin = 'round';
-        g.beginPath();
-        pts.forEach((p, i) => {
-          const x = ox + (p.x - b.minX) * s, y = oy + (p.y - b.minY) * s;
-          i ? g.lineTo(x, y) : g.moveTo(x, y);
-        });
-        g.stroke();
-        // Start dot shows where to begin drawing.
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.arc(ox + (pts[0].x - b.minX) * s, oy + (pts[0].y - b.minY) * s, 3, 0, Math.PI * 2);
-        g.fill();
+        for (const st of strokeList) {
+          g.beginPath();
+          st.forEach((p, i) => {
+            const x = ox + (p.x - b.minX) * s, y = oy + (p.y - b.minY) * s;
+            i ? g.lineTo(x, y) : g.moveTo(x, y);
+          });
+          if (st.length === 1) g.lineTo(ox + (st[0].x - b.minX) * s + 0.5, oy + (st[0].y - b.minY) * s);
+          g.stroke();
+        }
       }
 
       function renderGallery() {
         const gallery = document.getElementById('gallery');
         gallery.replaceChildren();
-        for (const [name, variants] of Object.entries(BUILT_IN)) {
-          const card = el('div', 'shape');
-          const c = document.createElement('canvas');
-          drawThumb(c, variants[0], '#39e07f');
-          card.append(c, el('div', '', name));
-          gallery.append(card);
+        if (!custom.length) {
+          gallery.append(el('p', 'empty', 'Nothing yet. Tap “Teach me something” to add your own.'));
+          return;
         }
         custom.forEach((item, i) => {
           const card = el('div', 'shape custom');
           const c = document.createElement('canvas');
-          drawThumb(c, item.points, '#c9a64a');
+          drawThumb(c, item.strokes);
           const del = el('button', 'del', '×');
           del.title = 'Forget ' + item.name;
           del.setAttribute('aria-label', 'Forget ' + item.name);
@@ -625,6 +843,16 @@
       window.addEventListener('resize', resize);
       buildTemplates();
       resize();
+
+      loadModel().then(() => {
+        statusEl.textContent = '🧠 Ready: letters, numbers and ' + labels.length + ' everyday drawings.';
+        document.getElementById('drawingNames').textContent =
+          labels.map((l) => l.replace(/_/g, ' ')).sort().join(' · ');
+        if (strokes.length && !teaching) update();
+      }).catch(() => {
+        statusEl.textContent = '⚠️ Could not load the drawing model. Letters, numbers and taught drawings still work.';
+        document.getElementById('drawingsList').hidden = true;
+      });
     })();
   </script>
 </body>
