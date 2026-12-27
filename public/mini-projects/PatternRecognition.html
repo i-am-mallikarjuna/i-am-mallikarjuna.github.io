@@ -40,6 +40,7 @@
 
     .hint { margin: 0 0 6px; color: var(--muted); text-align: center; font-size: 0.95rem; max-width: 560px; }
     .status { margin: 0 0 14px; color: var(--accent); text-align: center; font-size: 0.85rem; }
+    .status:empty { margin: 0 0 8px; }
 
     .wrap { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
 
@@ -54,8 +55,6 @@
       box-shadow: inset 0 0 40px rgba(57, 224, 127, 0.06), 0 0 24px rgba(0, 0, 0, 0.5);
       overflow: hidden;
     }
-
-    .pad.teaching { border-color: var(--accent); box-shadow: 0 0 18px rgba(201, 166, 74, 0.35); }
 
     canvas#pad { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 
@@ -75,13 +74,6 @@
     .result .name.unsure { color: var(--accent); text-shadow: none; font-size: 1.3rem; }
     .result .score { color: var(--muted); margin-top: 2px; }
 
-    .also { margin-top: 10px; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; }
-    .bars { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-    .bar { display: grid; grid-template-columns: minmax(0, 150px) 1fr 48px; align-items: center; gap: 8px; font-size: 0.9rem; }
-    .bar .track { height: 8px; background: #13261a; border-radius: 4px; overflow: hidden; }
-    .bar .fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--accent)); border-radius: 4px; transition: width 0.4s; }
-    .bar span:first-child { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
     .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 
     button {
@@ -98,30 +90,31 @@
     button.primary { background: var(--brand); color: #04120a; border-color: var(--brand); font-weight: 600; }
     button.gold { border-color: var(--accent); color: var(--accent); }
 
-    .teach-form { display: none; gap: 8px; justify-content: center; flex-wrap: wrap; }
-    .teach-form.show { display: flex; }
+    .score-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; }
+    .feedback { padding: 4px 12px; font-size: 1rem; line-height: 1.4; }
+    .feedback.yes:hover { border-color: var(--brand); color: var(--brand); }
+    .feedback.no:hover { border-color: #ff6b6b; color: #ff6b6b; }
 
-    .teach-form input {
+    .fix { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .fix-title { color: var(--muted); font-size: 0.9rem; }
+    .fix-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .fix-row button { padding: 6px 14px; font-size: 0.9rem; }
+
+    .fix input {
       font: inherit;
-      padding: 9px 14px;
+      padding: 7px 14px;
       border-radius: 999px;
       border: 1px solid var(--accent);
       background: var(--card);
       color: var(--text);
-      min-width: 180px;
+      min-width: 0;
+      width: 200px;
     }
 
-    h2 { font-size: 1rem; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
-    h2 small { font-weight: 400; font-size: 0.8rem; }
-
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: 0.85rem; }
-
     details { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
-    summary { cursor: pointer; font-size: 0.9rem; }
-    .names { margin: 10px 0 2px; color: var(--muted); font-size: 0.85rem; line-height: 1.6; }
+    summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
+    details .gallery { margin-top: 10px; }
 
-    .empty { margin: 0; color: var(--muted); font-size: 0.9rem; grid-column: 1 / -1; }
     .credit { margin: 18px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1.5; }
     .credit a { color: var(--brand); }
 
@@ -158,50 +151,31 @@
 </head>
 
 <body>
-<body>
   <h1>🔮 Doodle Guesser</h1>
-  <p class="hint" id="hint">Draw anything: a letter, a number, or a fish, house, sun… Use as many strokes as you like.</p>
-  <p class="status" id="status" aria-live="polite">🧠 Loading the drawing model (2 MB)…</p>
+  <p class="hint">Draw anything and I'll guess it. Tap ✓ or ✗ to help me learn.</p>
+  <p class="status" id="status" aria-live="polite">🧠 Loading…</p>
 
   <div class="wrap">
-    <div class="pad" id="padWrap">
+    <div class="pad">
       <canvas id="pad" aria-label="Drawing area"></canvas>
       <div class="placeholder" id="placeholder">Draw here ✍️</div>
     </div>
 
     <div class="result" id="result" aria-live="polite"></div>
 
-    <div class="teach-form" id="teachForm">
-      <input id="teachName" maxlength="24" placeholder="Name this drawing" autocomplete="off">
-      <button class="primary" id="saveBtn">Save</button>
-      <button id="cancelBtn">Cancel</button>
-    </div>
-
     <div class="actions">
       <button id="undoBtn">↶ Undo</button>
       <button id="clearBtn">Clear</button>
-      <button class="gold" id="teachBtn">✨ Teach me something</button>
     </div>
 
-    <div>
-      <h2>What I know</h2>
-      <div class="chips">
-        <span class="chip">🔤 Letters A–Z, a–z</span>
-        <span class="chip">🔢 Numbers 0–9</span>
-        <span class="chip">❤️ Heart · ✓ Check · ∞ Infinity</span>
-      </div>
-      <details id="drawingsList">
-        <summary>🖼️ <span id="drawingCount">345</span> everyday drawings (fish, house, sun, cloud, bird…)</summary>
-        <p class="names" id="drawingNames"></p>
-      </details>
-      <h2>Taught by you <small>(saved in this browser)</small></h2>
+    <details id="learned" hidden>
+      <summary>🧠 Learned from you (<span id="learnedCount">0</span>) · saved in this browser</summary>
       <div class="gallery" id="gallery"></div>
-    </div>
+    </details>
 
     <p class="credit">
-      Drawings are recognized by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a>
-      (ml5.js, MIT), trained on Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a>
-      dataset (CC BY 4.0). Letters use the $P point-cloud recognizer. Everything runs in your browser.
+      Powered by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a> (ml5.js, MIT)
+      and Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a> data (CC BY 4.0).
     </p>
   </div>
   <script>
@@ -209,7 +183,7 @@
       const P = (x, y) => ({ x, y });
       const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
       const STORAGE_KEY = 'patternRecognition.custom';
-      const MAX_CUSTOM = 50;
+      const MAX_CUSTOM = 100;
       const MODEL_DIR = 'doodlenet/';
 
       function bounds(pts) {
@@ -406,6 +380,9 @@
       let templates = [];
       let custom = loadCustom();
 
+      // Cuts by characters, not UTF-16 units, so emoji are never split in half.
+      const clip = (name) => Array.from(name.trim()).slice(0, 40).join('');
+
       function validPoint(p) { return Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]); }
 
       function loadCustom() {
@@ -419,8 +396,8 @@
             if (!raw || !raw.every((s) => Array.isArray(s) && s.length && s.every(validPoint))) return null;
             const strokes = raw.map((s) => s.map(([x, y]) => P(x, y)));
             if (strokes.reduce((n, s) => n + s.length, 0) < 2) return null;
-            return { name: c.name.trim().slice(0, 24), strokes };
-          }).filter(Boolean).slice(0, MAX_CUSTOM);
+            return { name: clip(c.name), strokes };
+          }).filter(Boolean).slice(-MAX_CUSTOM);
         } catch {
           return [];
         }
@@ -621,21 +598,18 @@
       // ---- Drawing pad ----
       const canvas = document.getElementById('pad');
       const ctx = canvas.getContext('2d');
-      const padWrap = document.getElementById('padWrap');
       const placeholder = document.getElementById('placeholder');
       const resultEl = document.getElementById('result');
-      const hint = document.getElementById('hint');
       const statusEl = document.getElementById('status');
-      const teachForm = document.getElementById('teachForm');
-      const teachName = document.getElementById('teachName');
-      const teachBtn = document.getElementById('teachBtn');
 
-      const DEFAULT_HINT = hint.textContent;
       const MIN_CONF = 0.4;
+      // Already-sure guesses don't need another example; saving one would only crowd out corrections.
+      const CONFIRM_SAVE_BELOW = 0.85;
       let strokes = [];
       let drawing = false;
-      let teaching = false;
       let timer = 0;
+      // After feedback the next stroke starts a fresh drawing.
+      let done = false;
 
       function resize() {
         const dpr = window.devicePixelRatio || 1;
@@ -648,10 +622,9 @@
 
       function redraw() {
         const r = canvas.getBoundingClientRect();
-        const color = teaching ? '#c9a64a' : '#39e07f';
         ctx.clearRect(0, 0, r.width, r.height);
         ctx.lineCap = ctx.lineJoin = 'round';
-        ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color;
+        ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = '#39e07f';
         ctx.shadowBlur = 14;
         ctx.lineWidth = 5;
         for (const s of strokes) {
@@ -676,6 +649,7 @@
       canvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         canvas.setPointerCapture(e.pointerId);
+        if (done) clearPad();
         clearTimeout(timer);
         drawing = true;
         strokes.push([pointOf(e)]);
@@ -693,10 +667,6 @@
       const endStroke = () => {
         if (!drawing) return;
         drawing = false;
-        if (teaching) {
-          teachForm.classList.add('show');
-          return;
-        }
         // Wait a moment in case another stroke follows (e.g. the dot on an "i" or a roof on a house).
         timer = setTimeout(update, 450);
       };
@@ -722,6 +692,13 @@
         return node;
       }
 
+      function button(cls, text, label, onClick) {
+        const b = el('button', cls, text);
+        if (label) { b.title = label; b.setAttribute('aria-label', label); }
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
       function showMessage(text) {
         resultEl.replaceChildren(el('div', 'score', text));
       }
@@ -731,69 +708,111 @@
       function showResult(guesses) {
         const top = guesses[0];
         resultEl.replaceChildren();
-        if (top && top.conf >= MIN_CONF) {
-          resultEl.append(el('div', 'name', top.label), el('div', 'score', pct(top.conf) + ' sure'));
+        if (!top) return;
+        const sure = top.conf >= MIN_CONF;
+        resultEl.append(
+          el('div', sure ? 'name' : 'name unsure', sure ? top.label : 'Hmm… ' + top.label + '?'),
+          el('div', 'score-row'),
+        );
+        resultEl.lastChild.append(
+          el('span', 'score', pct(top.conf) + ' sure'),
+          button('feedback yes', '✓', 'Correct', () => confirmGuess(top)),
+          button('feedback no', '✗', 'Wrong — tell me what it is', () => askForAnswer(guesses.slice(1, 4))),
+        );
+      }
+
+      function confirmGuess(top) {
+        if (top.conf < CONFIRM_SAVE_BELOW) {
+          learn(top.label, true);
+          finish('Thanks! I’ll be more sure next time. 👍');
         } else {
-          resultEl.append(
-            el('div', 'name unsure', 'Hmm… not sure what that is'),
-            el('div', 'score', top ? 'Best guess: ' + top.label + '. Keep drawing, or teach me!' : '')
-          );
+          finish('Thanks! 👍');
         }
-        const bars = el('div', 'bars');
-        for (const g of guesses.slice(top && top.conf >= MIN_CONF ? 1 : 0, 4)) {
-          const row = el('div', 'bar');
-          const track = el('div', 'track');
-          const fill = el('div', 'fill');
-          fill.style.width = pct(g.conf);
-          track.append(fill);
-          row.append(el('span', '', g.label), track, el('span', '', pct(g.conf)));
-          bars.append(row);
+      }
+
+      function askForAnswer(others) {
+        const fix = el('div', 'fix');
+        fix.append(el('div', 'fix-title', 'Oops! What is it?'));
+        if (others.length) {
+          const row = el('div', 'fix-row');
+          for (const g of others) row.append(button('', g.label, null, () => correct(g.label)));
+          fix.append(row);
         }
-        if (bars.childElementCount) resultEl.append(el('div', 'also', 'Other guesses'), bars);
+        const input = el('input');
+        input.maxLength = 40;
+        input.placeholder = 'Type the answer';
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', 'What is it?');
+        const save = () => { if (input.value.trim()) correct(input.value); else input.focus(); };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+        const row = el('div', 'fix-row');
+        row.append(input, button('primary', 'Teach me', null, save));
+        fix.append(row);
+        resultEl.querySelector('.fix')?.remove();
+        resultEl.append(fix);
+        input.focus();
+      }
+
+      function correct(answer) {
+        const name = learn(answer);
+        finish('Got it — that’s “' + name + '”. I’ll remember! 🧠');
+      }
+
+      function finish(text) {
+        showMessage(text);
+        done = true;
+      }
+
+      // Use the label the recognizers already use when the answer matches it ("fish" -> "Fish 🐟"),
+      // so taught examples and the drawing model vote for the same thing.
+      const simplify = (t) => t.replace(/[^A-Za-z0-9]+/g, ' ').trim();
+
+      function knownLabel(answer) {
+        const t = answer.trim();
+        // A single character keeps its case: "m" and "M" are different letters.
+        if (Array.from(t).length === 1) {
+          const hit = BUILT_IN.find(([label, kind]) => kind !== SHAPE && label.split(' / ').includes(t));
+          if (hit) return (hit[1] === LETTER ? 'Letter ' : 'Number ') + hit[0];
+        }
+        const key = simplify(t);
+        if (!key) return null;
+        const known = [
+          ...custom.map((c) => c.name),
+          ...labels.map(drawingLabel),
+          ...BUILT_IN.map(([label, kind]) => (kind === LETTER ? 'Letter ' : kind === NUMBER ? 'Number ' : '') + label),
+        ];
+        return known.find((k) => simplify(k) === key)
+          || known.find((k) => !k.startsWith('Letter ') && simplify(k).toLowerCase() === key.toLowerCase())
+          || null;
+      }
+
+      function learn(answer, exact = false) {
+        const name = exact ? answer : knownLabel(answer) || clip(answer);
+        if (custom.length >= MAX_CUSTOM) custom.shift();
+        custom.push({ name, strokes: thin(strokes) });
+        saveCustom();
+        buildTemplates();
+        return name;
       }
 
       function clearPad() {
         clearTimeout(timer);
         strokes = [];
+        done = false;
         resultEl.textContent = '';
         redraw();
-        if (teaching) teachForm.classList.remove('show');
-      }
-
-      function setTeaching(on) {
-        teaching = on;
-        padWrap.classList.toggle('teaching', on);
-        teachName.value = '';
-        teachBtn.textContent = on ? 'Stop teaching' : '✨ Teach me something';
-        hint.textContent = on ? 'Teaching mode: draw it (any number of strokes), then give it a name.' : DEFAULT_HINT;
-        clearPad();
-      }
-
-      function saveTaught() {
-        const name = teachName.value.trim().slice(0, 24);
-        if (!name || !strokes.length) { teachName.focus(); return; }
-        if (custom.length >= MAX_CUSTOM) custom.shift();
-        custom.push({ name, strokes: thin(strokes) });
-        saveCustom();
-        buildTemplates();
-        setTeaching(false);
-        showMessage('Learned “' + name + '”! Draw it again to test.');
       }
 
       document.getElementById('clearBtn').addEventListener('click', clearPad);
       document.getElementById('undoBtn').addEventListener('click', () => {
         clearTimeout(timer);
         strokes.pop();
+        done = false;
         redraw();
-        if (teaching) teachForm.classList.toggle('show', strokes.length > 0);
-        else update();
+        update();
       });
-      teachBtn.addEventListener('click', () => setTeaching(!teaching));
-      document.getElementById('saveBtn').addEventListener('click', saveTaught);
-      document.getElementById('cancelBtn').addEventListener('click', () => setTeaching(false));
-      teachName.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTaught(); });
 
-      // ---- What I know ----
+      // ---- Learned from you ----
       function drawThumb(c, strokeList) {
         const g = c.getContext('2d');
         const dpr = window.devicePixelRatio || 1;
@@ -818,26 +837,20 @@
 
       function renderGallery() {
         const gallery = document.getElementById('gallery');
+        document.getElementById('learned').hidden = !custom.length;
+        document.getElementById('learnedCount').textContent = custom.length;
         gallery.replaceChildren();
-        if (!custom.length) {
-          gallery.append(el('p', 'empty', 'Nothing yet. Tap “Teach me something” to add your own.'));
-          return;
-        }
-        custom.forEach((item, i) => {
+        for (const item of [...custom].reverse()) {
           const card = el('div', 'shape custom');
           const c = document.createElement('canvas');
           drawThumb(c, item.strokes);
-          const del = el('button', 'del', '×');
-          del.title = 'Forget ' + item.name;
-          del.setAttribute('aria-label', 'Forget ' + item.name);
-          del.addEventListener('click', () => {
-            custom.splice(i, 1);
+          card.append(button('del', '×', 'Forget ' + item.name, () => {
+            custom.splice(custom.indexOf(item), 1);
             saveCustom();
             buildTemplates();
-          });
-          card.append(del, c, el('div', '', item.name));
+          }), c, el('div', '', item.name));
           gallery.append(card);
-        });
+        }
       }
 
       window.addEventListener('resize', resize);
@@ -845,13 +858,10 @@
       resize();
 
       loadModel().then(() => {
-        statusEl.textContent = '🧠 Ready: letters, numbers and ' + labels.length + ' everyday drawings.';
-        document.getElementById('drawingNames').textContent =
-          labels.map((l) => l.replace(/_/g, ' ')).sort().join(' · ');
-        if (strokes.length && !teaching) update();
+        statusEl.textContent = '';
+        if (strokes.length && !done) update();
       }).catch(() => {
-        statusEl.textContent = '⚠️ Could not load the drawing model. Letters, numbers and taught drawings still work.';
-        document.getElementById('drawingsList').hidden = true;
+        statusEl.textContent = '⚠️ Couldn’t load the drawing model. Letters and numbers still work.';
       });
     })();
   </script>
