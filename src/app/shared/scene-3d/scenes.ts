@@ -228,130 +228,49 @@ function batman(): ThemeScene {
   };
 }
 
+/** Green embers drifting up across the whole screen, in front of the hand-drawn Doom figure (see app.scss). */
 function doom(): ThemeScene {
   const g = new THREE.Group();
-  const green = '#39ff88';
-  const iron = new THREE.MeshStandardMaterial({ color: '#a7b0b6', metalness: 0.9, roughness: 0.38 });
-
-  // Forged face plate with eye slits and a mouth grille cut through it.
-  const plate = new THREE.Shape();
-  plate.moveTo(-1.0, 1.3);
-  plate.quadraticCurveTo(0, 1.75, 1.0, 1.3);
-  plate.lineTo(1.08, 0.1);
-  plate.quadraticCurveTo(1.0, -0.85, 0.5, -1.6);
-  plate.lineTo(-0.5, -1.6);
-  plate.quadraticCurveTo(-1.0, -0.85, -1.08, 0.1);
-  plate.closePath();
-  const eye = (s: number) => {
-    const p = new THREE.Path();
-    p.moveTo(s * 0.12, 0.28);
-    p.lineTo(s * 0.72, 0.42);
-    p.lineTo(s * 0.68, 0.56);
-    p.lineTo(s * 0.12, 0.44);
-    p.closePath();
-    return p;
-  };
-  plate.holes.push(eye(1), eye(-1));
-  for (let i = -2; i <= 2; i++) {
-    const slot = new THREE.Path();
-    const x = i * 0.2;
-    slot.moveTo(x - 0.05, -0.75);
-    slot.lineTo(x + 0.05, -0.75);
-    slot.lineTo(x + 0.05, -1.2);
-    slot.lineTo(x - 0.05, -1.2);
-    slot.closePath();
-    plate.holes.push(slot);
+  const COUNT = 160;
+  // Unit-space positions (-1..1); layout() stretches the group to fill the visible area.
+  const pos = new Float32Array(COUNT * 3);
+  const speed = new Float32Array(COUNT);
+  const phase = new Float32Array(COUNT);
+  for (let i = 0; i < COUNT; i++) {
+    pos[i * 3] = Math.random() * 2 - 1;
+    pos[i * 3 + 1] = Math.random() * 2 - 1;
+    pos[i * 3 + 2] = Math.random() * 2 - 1;
+    speed[i] = 0.04 + Math.random() * 0.08;
+    phase[i] = Math.random() * Math.PI * 2;
   }
-  const maskGeo = new THREE.ExtrudeGeometry(plate, {
-    depth: 0.3,
-    curveSegments: 20,
-    bevelEnabled: true,
-    bevelSize: 0.05,
-    bevelThickness: 0.08,
-    bevelSegments: 3,
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: '#39ff88',
+    size: 0.07,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
-  maskGeo.translate(0, 0, -0.15);
-  const mask = new THREE.Group();
-  mask.add(new THREE.Mesh(maskGeo, iron), new THREE.LineSegments(new THREE.EdgesGeometry(maskGeo, 35), lineMat('#2a3035', 0.6)));
-
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.85, 0.12), iron);
-  ridge.position.set(0, -0.15, 0.2);
-  mask.add(ridge);
-
-  // Green fire behind the slits shows through the cut-outs.
-  const eyeGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.6), glowMat(green, 0.95));
-  eyeGlow.position.set(0, 0.42, -0.25);
-  const mouthGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), glowMat('#0d5a2c', 0.8));
-  mouthGlow.position.set(0, -0.97, -0.25);
-  mask.add(eyeGlow, mouthGlow);
-
-  // Hood framing the mask.
-  const hoodShape = new THREE.Shape();
-  hoodShape.moveTo(0, 2.35);
-  hoodShape.bezierCurveTo(1.6, 2.35, 1.95, 0.6, 1.75, -2.2);
-  hoodShape.lineTo(-1.75, -2.2);
-  hoodShape.bezierCurveTo(-1.95, 0.6, -1.6, 2.35, 0, 2.35);
-  const hood = new THREE.Mesh(
-    new THREE.ShapeGeometry(hoodShape, 24),
-    new THREE.MeshStandardMaterial({ color: '#0f4a28', metalness: 0.1, roughness: 0.85 }),
-  );
-  hood.position.z = -0.45;
-  mask.add(hood);
-
-  // Arcane sigil: double ring, hexagram and rune ticks.
-  const sigil = new THREE.Group();
-  sigil.add(
-    new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.025, 8, 160), glowMat(green, 0.8)),
-    new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.018, 8, 160), glowMat(green, 0.55)),
-  );
-  for (const rot of [0, Math.PI]) {
-    const tri = Array.from({ length: 4 }, (_, i) => {
-      const a = rot + Math.PI / 2 + (i / 3) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * 2.45, Math.sin(a) * 2.45, 0);
-    });
-    sigil.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(tri), lineMat(green, 0.45)));
-  }
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.04, i % 3 ? 0.12 : 0.22, 0.02), glowMat(green, 0.75));
-    tick.position.set(Math.cos(a) * 2.6, Math.sin(a) * 2.6, 0);
-    tick.rotation.z = a + Math.PI / 2;
-    sigil.add(tick);
-  }
-  sigil.position.z = -0.9;
-
-  // Embers drifting upward.
-  const EMBERS = 140;
-  const emberPos = new Float32Array(EMBERS * 3).map((_, i) =>
-    i % 3 === 0 ? (Math.random() - 0.5) * 7 : i % 3 === 1 ? (Math.random() - 0.5) * 7 : (Math.random() - 0.5) * 2,
-  );
-  const emberGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-  const embers = new THREE.Points(
-    emberGeo,
-    new THREE.PointsMaterial({ color: green, size: 0.06, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-
-  const light = new THREE.PointLight(green, 18, 10);
-  light.position.set(0, 0.4, 1.5);
-  g.add(sigil, embers, mask, light);
+  const embers = new THREE.Points(geo, mat);
+  g.add(embers);
 
   let last = 0;
   return {
     group: g,
+    layout(halfW, halfH) {
+      embers.scale.set(halfW, halfH, 1);
+    },
     update(t) {
       const dt = Math.min(t - last, 0.1);
       last = t;
-      mask.rotation.y = Math.sin(t * 0.35) * 0.3;
-      mask.rotation.x = Math.sin(t * 0.25) * 0.06;
-      sigil.rotation.z = t * 0.12;
-      const pulse = 0.8 + Math.sin(t * 2.2) * 0.15 + Math.sin(t * 5.3) * 0.05;
-      (eyeGlow.material as THREE.MeshBasicMaterial).opacity = pulse;
-      light.intensity = 14 + pulse * 6;
-      for (let i = 1; i < emberPos.length; i += 3) {
-        emberPos[i] += dt * 0.5;
-        if (emberPos[i] > 3.5) emberPos[i] = -3.5;
+      for (let i = 0; i < COUNT; i++) {
+        const y = pos[i * 3 + 1] + dt * speed[i];
+        pos[i * 3 + 1] = y > 1.05 ? -1.05 : y;
+        pos[i * 3] += Math.sin(t * 0.8 + phase[i]) * dt * 0.01;
       }
-      emberGeo.getAttribute('position').needsUpdate = true;
+      geo.getAttribute('position').needsUpdate = true;
+      mat.opacity = 0.75 + Math.sin(t * 1.7) * 0.1;
     },
   };
 }
@@ -483,7 +402,7 @@ const BUILDERS: Record<string, () => ThemeScene> = {
 const OPACITY: Record<string, number> = {
   ironman: 0.42,
   batman: 0.4,
-  doom: 0.42,
+  doom: 0.55,
   developer: 0.4,
   enterprise: 0.35,
   minimalist: 0.22,

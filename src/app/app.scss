@@ -85,18 +85,37 @@
     filter: drop-shadow(0 0 24px #00d0ff);
 }
 
-.watermark-doom {
-    top: 50%;
-    left: 50%;
-    width: min(60vw, 440px);
-    opacity: 0.1;
-    transform: translate(-50%, -50%);
-    filter: drop-shadow(0 0 40px #39ff88);
+/* Hand-drawn Doom figure (transparent WebP); only fetched while the Doom theme is active. */
+.doom-art {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: url('/doom-bg.webp') no-repeat center 62% / auto min(86vh, 1000px);
+    opacity: 0.4;
+    animation: doom-breathe 6s ease-in-out infinite alternate;
+
+    @media (max-aspect-ratio: 1/1) {
+        background-size: min(92vw, 520px) auto;
+        background-position: center 80%;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+:host-context(.theme-doom) .doom-art {
+    display: block;
+}
+
+@keyframes doom-breathe {
+    to {
+        opacity: 0.52;
+    }
 }
 
 :host-context(.theme-batman) .watermark-batman,
-:host-context(.theme-ironman) .watermark-ironman,
-:host-context(.theme-doom) .watermark-doom {
+:host-context(.theme-ironman) .watermark-ironman {
     display: block;
 }
 
