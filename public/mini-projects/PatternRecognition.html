@@ -133,6 +133,8 @@
 
     .shape canvas { width: 56px; height: 56px; display: block; margin: 0 auto 4px; }
     .shape.custom { border-color: rgba(201, 166, 74, 0.6); }
+    .shape.shared { border-color: rgba(57, 224, 127, 0.5); }
+    .credit .admin-link { color: var(--muted); margin-left: 6px; text-decoration: none; }
 
     .shape .del {
       position: absolute;
@@ -168,6 +170,13 @@
       <button id="clearBtn">Clear</button>
     </div>
 
+    <p class="status" id="adminNote" hidden>🔑 Admin mode: your ✓ / ✗ teaches everyone.</p>
+
+    <details id="sharedList" hidden>
+      <summary>🌍 Shared with everyone (<span id="sharedCount">0</span>)</summary>
+      <div class="gallery" id="sharedGallery"></div>
+    </details>
+
     <details id="learned" hidden>
       <summary>🧠 Learned from you (<span id="learnedCount">0</span>) · saved in this browser</summary>
       <div class="gallery" id="gallery"></div>
@@ -176,6 +185,7 @@
     <p class="credit">
       Powered by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a> (ml5.js, MIT)
       and Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a> data (CC BY 4.0).
+      <a id="adminLink" class="admin-link" href="/login">🔑 Admin</a>
     </p>
   </div>
   <script>
@@ -185,6 +195,10 @@
       const STORAGE_KEY = 'patternRecognition.custom';
       const MAX_CUSTOM = 100;
       const MODEL_DIR = 'doodlenet/';
+      // Same backend and admin token as the main site (src/app/core/data/api.ts, core/services/auth.ts).
+      const API_URL = 'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
+      const TOKEN_KEY = 'admin_token';
+      const MAX_SHARED = 300;
 
       function bounds(pts) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -379,25 +393,29 @@
       // ---- Templates (built-in + taught, saved in this browser) ----
       let templates = [];
       let custom = loadCustom();
+      // Taught by the admin and loaded from the backend for every visitor.
+      let shared = [];
+      let adminToken = null;
 
       // Cuts by characters, not UTF-16 units, so emoji are never split in half.
       const clip = (name) => Array.from(name.trim()).slice(0, 40).join('');
 
       function validPoint(p) { return Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]); }
 
+      function parseDoodle(c) {
+        if (!c || typeof c.name !== 'string' || !c.name.trim()) return null;
+        // Older versions stored a single stroke as "points".
+        const raw = Array.isArray(c.strokes) ? c.strokes : Array.isArray(c.points) ? [c.points] : null;
+        if (!raw || !raw.every((s) => Array.isArray(s) && s.length && s.every(validPoint))) return null;
+        const strokes = raw.map((s) => s.map(([x, y]) => P(x, y)));
+        if (strokes.reduce((n, s) => n + s.length, 0) < 2) return null;
+        return { name: clip(c.name), strokes };
+      }
+
       function loadCustom() {
         try {
           const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-          if (!Array.isArray(data)) return [];
-          return data.map((c) => {
-            if (!c || typeof c.name !== 'string' || !c.name.trim()) return null;
-            // Older versions stored a single stroke as "points".
-            const raw = Array.isArray(c.strokes) ? c.strokes : Array.isArray(c.points) ? [c.points] : null;
-            if (!raw || !raw.every((s) => Array.isArray(s) && s.length && s.every(validPoint))) return null;
-            const strokes = raw.map((s) => s.map(([x, y]) => P(x, y)));
-            if (strokes.reduce((n, s) => n + s.length, 0) < 2) return null;
-            return { name: clip(c.name), strokes };
-          }).filter(Boolean).slice(-MAX_CUSTOM);
+          return Array.isArray(data) ? data.map(parseDoodle).filter(Boolean).slice(-MAX_CUSTOM) : [];
         } catch {
           return [];
         }
@@ -426,7 +444,7 @@
           const strokes = parsePath(spec);
           return { label, kind, strokes: strokes.length, cloud: pNormalize(strokes) };
         });
-        for (const c of custom) templates.push({ label: c.name, kind: 'custom', strokes: c.strokes.length, cloud: pNormalize(c.strokes) });
+        for (const c of [...shared, ...custom]) templates.push({ label: c.name, kind: 'custom', strokes: c.strokes.length, cloud: pNormalize(c.strokes) });
         renderGallery();
       }
 
@@ -723,8 +741,7 @@
 
       function confirmGuess(top) {
         if (top.conf < CONFIRM_SAVE_BELOW) {
-          learn(top.label, true);
-          finish('Thanks! I’ll be more sure next time. 👍');
+          remember(top.label, 'Thanks! I’ll be more sure next time. 👍');
         } else {
           finish('Thanks! 👍');
         }
@@ -754,8 +771,8 @@
       }
 
       function correct(answer) {
-        const name = learn(answer);
-        finish('Got it — that’s “' + name + '”. I’ll remember! 🧠');
+        const name = knownLabel(answer) || clip(answer);
+        remember(name, 'Got it — that’s “' + name + '”. I’ll remember! 🧠');
       }
 
       function finish(text) {
@@ -777,6 +794,7 @@
         const key = simplify(t);
         if (!key) return null;
         const known = [
+          ...shared.map((c) => c.name),
           ...custom.map((c) => c.name),
           ...labels.map(drawingLabel),
           ...BUILT_IN.map(([label, kind]) => (kind === LETTER ? 'Letter ' : kind === NUMBER ? 'Number ' : '') + label),
@@ -786,13 +804,111 @@
           || null;
       }
 
-      function learn(answer, exact = false) {
-        const name = exact ? answer : knownLabel(answer) || clip(answer);
+      // Visitors' examples stay in their browser; the admin's go to the backend for everyone.
+      async function remember(name, thanks) {
+        const saved = thin(strokes);
+        finish(thanks);
+        if (!adminToken) { keepLocal(name, saved); return; }
+        showMessage('Sharing “' + name + '” with everyone…');
+        // Only update the message if the visitor hasn't started a new drawing meanwhile.
+        const say = (text) => { if (done) showMessage(text); };
+        try {
+          const res = await postApi({
+            action: 'addDoodle',
+            token: adminToken,
+            name,
+            strokes: saved.map((s) => s.map((p) => [Math.round(p.x), Math.round(p.y)])),
+          });
+          if (res.ok && typeof res.id === 'string') {
+            shared.push({ id: res.id, name, strokes: saved });
+            buildTemplates();
+            say(thanks + ' Shared with everyone 🌍');
+            return;
+          }
+          if (res.error === 'unauthorized') setAdmin(null);
+        } catch {
+          // Fall through and keep it locally.
+        }
+        keepLocal(name, saved);
+        say('Couldn’t share it, so I saved “' + name + '” in this browser only.');
+      }
+
+      function keepLocal(name, saved) {
         if (custom.length >= MAX_CUSTOM) custom.shift();
-        custom.push({ name, strokes: thin(strokes) });
+        custom.push({ name, strokes: saved });
         saveCustom();
         buildTemplates();
-        return name;
+      }
+
+      // ---- Backend: shared drawings and admin check ----
+      // text/plain keeps the request "simple", so Apps Script doesn't need a CORS preflight.
+      async function postApi(body) {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error('Request failed (' + res.status + ')');
+        return res.json();
+      }
+
+      async function loadShared() {
+        try {
+          const res = await fetch(API_URL + '?action=doodles');
+          const data = await res.json();
+          if (!Array.isArray(data?.doodles)) return;
+          shared = data.doodles
+            .map((d) => { const doodle = parseDoodle(d); return doodle && typeof d.id === 'string' ? { ...doodle, id: d.id } : null; })
+            .filter(Boolean)
+            .slice(0, MAX_SHARED);
+          buildTemplates();
+          if (strokes.length && !done) update();
+        } catch {
+          // Shared drawings are a bonus; everything else works without them.
+        }
+      }
+
+      function tokenExpired(token) {
+        try {
+          const payload = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+          return !(Number(JSON.parse(atob(payload)).exp) > Date.now());
+        } catch {
+          return true;
+        }
+      }
+
+      // The admin token lives in sessionStorage (per tab), so this only works after logging in from this tab.
+      async function checkAdmin() {
+        const token = sessionStorage.getItem(TOKEN_KEY);
+        if (!token || tokenExpired(token)) return;
+        try {
+          const res = await postApi({ action: 'verify', token });
+          if (res.ok) setAdmin(token);
+        } catch {
+          // Stay in visitor mode.
+        }
+      }
+
+      function setAdmin(token) {
+        adminToken = token;
+        document.getElementById('adminNote').hidden = !token;
+        document.getElementById('adminLink').hidden = !!token;
+        renderGallery();
+      }
+
+      async function forgetShared(item) {
+        try {
+          const res = await postApi({ action: 'deleteDoodle', token: adminToken, id: item.id });
+          if (res.ok) {
+            shared.splice(shared.indexOf(item), 1);
+            buildTemplates();
+            return;
+          }
+          if (res.error === 'unauthorized') setAdmin(null);
+        } catch {
+          // Report below.
+        }
+        showMessage('Couldn’t delete “' + item.name + '”. Please try again.');
       }
 
       function clearPad() {
@@ -835,27 +951,35 @@
         }
       }
 
-      function renderGallery() {
-        const gallery = document.getElementById('gallery');
-        document.getElementById('learned').hidden = !custom.length;
-        document.getElementById('learnedCount').textContent = custom.length;
+      function renderList(listId, countId, galleryId, items, cls, onForget) {
+        const gallery = document.getElementById(galleryId);
+        document.getElementById(listId).hidden = !items.length;
+        document.getElementById(countId).textContent = items.length;
         gallery.replaceChildren();
-        for (const item of [...custom].reverse()) {
-          const card = el('div', 'shape custom');
+        for (const item of [...items].reverse()) {
+          const card = el('div', 'shape ' + cls);
           const c = document.createElement('canvas');
           drawThumb(c, item.strokes);
-          card.append(button('del', '×', 'Forget ' + item.name, () => {
-            custom.splice(custom.indexOf(item), 1);
-            saveCustom();
-            buildTemplates();
-          }), c, el('div', '', item.name));
+          card.append(button('del', '×', 'Forget ' + item.name, () => onForget(item)), c, el('div', '', item.name));
           gallery.append(card);
         }
       }
 
+      function renderGallery() {
+        renderList('learned', 'learnedCount', 'gallery', custom, 'custom', (item) => {
+          custom.splice(custom.indexOf(item), 1);
+          saveCustom();
+          buildTemplates();
+        });
+        renderList('sharedList', 'sharedCount', 'sharedGallery', adminToken ? shared : [], 'shared', forgetShared);
+      }
+
       window.addEventListener('resize', resize);
+      document.getElementById('adminLink').href = '/login?returnUrl=' + encodeURIComponent(location.pathname);
       buildTemplates();
       resize();
+      loadShared();
+      checkAdmin();
 
       loadModel().then(() => {
         statusEl.textContent = '';
