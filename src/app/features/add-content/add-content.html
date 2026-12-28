@@ -1,19 +1,62 @@
 <section class="main-container">
     <div class="title-row">
-        <h2 class="section-title shine-text">Add New Content</h2>
+        <h2 class="section-title shine-text">New Thought</h2>
         <div class="title-actions">
             <a class="logout-btn" routerLink="/admin">Admin</a>
             <button type="button" class="logout-btn" (click)="logout()">Sign out</button>
         </div>
     </div>
     <div class="input-card">
-        <textarea [(ngModel)]="newText" placeholder="Type your content here..." rows="5" [disabled]="isSaving()">
-        </textarea>
+        <div class="editor-shell" [class.disabled]="isSaving()">
+            <div class="toolbar" role="toolbar" aria-label="Formatting">
+                @for (group of toolGroups; track $index) {
+                <div class="tool-group">
+                    @for (tool of group; track tool.label) {
+                    <button type="button" class="tool" [class.active]="isActive(tool)" [title]="tool.label"
+                        [attr.aria-label]="tool.label" [attr.aria-pressed]="tool.active ? isActive(tool) : null"
+                        [disabled]="isSaving()" (mousedown)="$event.preventDefault()" (click)="run(tool)">
+                        @if (tool.icon) {
+                        <mat-icon aria-hidden="true">{{ tool.icon }}</mat-icon>
+                        } @else {
+                        <span class="tool-text" aria-hidden="true">{{ tool.text }}</span>
+                        }
+                    </button>
+                    }
+                    @if ($index === 1) {
+                    <button type="button" class="tool" [class.active]="activeTools().has('Link')" title="Link"
+                        aria-label="Link" [disabled]="isSaving()" (mousedown)="$event.preventDefault()" (click)="addLink()">
+                        <mat-icon aria-hidden="true">link</mat-icon>
+                    </button>
+                    }
+                </div>
+                }
+                <div class="tool-group history">
+                    <button type="button" class="tool" title="Undo (Ctrl+Z)" aria-label="Undo"
+                        [disabled]="isSaving() || !canUndo()" (mousedown)="$event.preventDefault()" (click)="undo()">
+                        <mat-icon aria-hidden="true">undo</mat-icon>
+                    </button>
+                    <button type="button" class="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"
+                        [disabled]="isSaving() || !canRedo()" (mousedown)="$event.preventDefault()" (click)="redo()">
+                        <mat-icon aria-hidden="true">redo</mat-icon>
+                    </button>
+                </div>
+            </div>
+            <div #editorHost class="editor"></div>
+        </div>
+        <div class="footer-row">
+            <p class="hint" aria-live="polite">
+                @if (previewsLoading()) {
+                <mat-icon class="spin" aria-hidden="true">autorenew</mat-icon> Fetching link preview…
+                } @else {
+                Drafts are saved in this browser.
+                }
+            </p>
+            <button class="save-btn" (click)="save()" [disabled]="isSaving() || isEmpty()">
+                {{ isSaving() ? 'Publishing…' : 'Publish' }}
+            </button>
+        </div>
         @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
         }
-        <button class="save-btn" (click)="save()" [disabled]="isSaving() || !newText.trim()">
-            {{ isSaving() ? 'Saving to Database...' : 'Publish Content' }}
-        </button>
     </div>
 </section>

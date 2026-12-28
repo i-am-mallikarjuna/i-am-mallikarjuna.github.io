@@ -1,5 +1,5 @@
 import { Component, signal, OnInit, inject } from '@angular/core';
-import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
+import { RouterOutlet, Router, NavigationEnd, ActivatedRouteSnapshot } from '@angular/router';
 import { filter } from 'rxjs';
 import { Navbar } from './shared/navbar/navbar';
 import { Footer } from './shared/footer/footer';
@@ -16,6 +16,8 @@ export class App implements OnInit {
   private router = inject(Router);
   private cachedLocationData: any = null;
   readonly reactorSegments = Array.from({ length: 10 }, (_, i) => i * 36);
+  // Pages with `data: { hideFooter: true }` in app.routes.ts get more room for their content.
+  readonly showFooter = signal(true);
 
   ngOnInit() {
     // Force refresh if a new version is deployed
@@ -28,8 +30,14 @@ export class App implements OnInit {
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd)
     ).subscribe(() => {
+      this.showFooter.set(!this.routeData(this.router.routerState.snapshot.root)['hideFooter']);
       this.logVisitorData();
     });
+  }
+
+  private routeData(route: ActivatedRouteSnapshot) {
+    while (route.firstChild) route = route.firstChild;
+    return route.data;
   }
 
   async checkForUpdates() {

@@ -1,12 +1,21 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { Component } from '@angular/core';
 import { App } from './app';
+
+@Component({ template: '' })
+class Blank {}
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([
+          { path: '', component: Blank },
+          { path: 'thoughts', component: Blank, data: { hideFooter: true } },
+        ]),
+      ],
     }).compileComponents();
   });
 
@@ -23,5 +32,17 @@ describe('App', () => {
     expect(compiled.querySelector('app-navbar')).toBeTruthy();
     expect(compiled.querySelector('main router-outlet')).toBeTruthy();
     expect(compiled.querySelector('app-footer')).toBeTruthy();
+  });
+
+  it('hides the footer on pages that ask for it', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/thoughts');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-footer')).toBeNull();
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-footer')).toBeTruthy();
   });
 });

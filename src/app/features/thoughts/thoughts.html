@@ -23,7 +23,11 @@
         @for (item of pageContent; track $index) {
         <div class="content-card">
             <span class="date-badge">{{ item.date | date:'mediumDate' }}</span>
-            <p class="text-body">{{ item.text }}</p>
+            @if (item.html) {
+            <div class="text-body rich-text" [innerHTML]="item.text"></div>
+            } @else {
+            <p class="text-body plain">{{ item.text }}</p>
+            }
         </div>
         }
         @if (pageContent.length === 0) {

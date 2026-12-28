@@ -366,3 +366,129 @@ app-footer {
     padding: 0 !important;
   }
 }
+
+/* ---------------------------------------------------------------
+   Rich text: thoughts written in the editor on /add, shown on /thoughts.
+   Global because the HTML is created outside Angular's templates.
+   --------------------------------------------------------------- */
+.rich-text {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+
+  p { margin: 0 0 0.75em; }
+
+  h2, h3 {
+    margin: 1.1em 0 0.45em;
+    line-height: 1.3;
+    color: var(--text-primary);
+  }
+  h2 { font-size: 1.45rem; }
+  h3 { font-size: 1.2rem; }
+
+  a { color: var(--brand-blue); text-underline-offset: 2px; }
+
+  mark {
+    padding: 0 0.15em;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--brand-blue) 35%, transparent);
+    color: inherit;
+  }
+
+  ul, ol { margin: 0 0 0.75em; padding-left: 1.5em; }
+  li > p { margin: 0.15em 0; }
+
+  blockquote {
+    margin: 0 0 0.75em;
+    padding: 0.25em 0 0.25em 1em;
+    border-left: 3px solid var(--brand-blue);
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9em;
+  }
+
+  pre {
+    margin: 0 0 0.75em;
+    padding: 0.85em 1em;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    overflow-x: auto;
+
+    code { padding: 0; background: none; }
+  }
+
+  hr {
+    margin: 1.25em 0;
+    border: none;
+    border-top: 1px solid var(--card-border);
+  }
+
+  .link-card {
+    display: flex;
+    margin: 0 0 0.75em;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--card-bg) 92%, var(--brand-blue) 8%);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.2s ease;
+
+    &:hover { border-color: var(--brand-blue); }
+  }
+
+  .link-card-image {
+    flex: none;
+    width: 160px;
+    max-height: 120px;
+    object-fit: cover;
+    background: var(--card-border);
+  }
+
+  .link-card-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+    min-width: 0;
+    padding: 0.75em 1em;
+  }
+
+  .link-card-site {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+  }
+
+  .link-card-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .link-card-desc {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  @media (max-width: 520px) {
+    .link-card { flex-direction: column; }
+    .link-card-image { width: 100%; height: 140px; max-height: 140px; }
+  }
+}

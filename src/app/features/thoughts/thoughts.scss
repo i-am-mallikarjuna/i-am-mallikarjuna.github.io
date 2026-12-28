@@ -94,8 +94,11 @@
     color: var(--text-primary);
     line-height: 1.6;
     margin: 0;
+}
+
+/* Older thoughts are plain text; this keeps their line breaks. */
+.plain {
     white-space: pre-wrap;
-    /* Keeps line breaks from your textarea! */
 }
 
 .status-msg {
