@@ -777,7 +777,7 @@
         const save = () => { if (input.value.trim()) correct(input.value); else input.focus(); };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
         const row = el('div', 'fix-row');
-        row.append(input, button('primary', 'Teach me', null, save));
+        row.append(input, button('primary', 'Submit', null, save));
         fix.append(row);
         resultEl.querySelector('.fix')?.remove();
         resultEl.append(fix);
