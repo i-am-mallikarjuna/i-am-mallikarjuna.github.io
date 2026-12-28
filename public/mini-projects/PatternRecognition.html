@@ -137,6 +137,7 @@
     .shape.pending { border-color: rgba(255, 170, 60, 0.6); }
     .shape .review { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
     .shape .review button { padding: 2px 10px; font-size: 0.85rem; }
+    .shape .meta { margin-top: 4px; font-size: 0.68rem; line-height: 1.3; opacity: 0.8; white-space: pre-line; overflow-wrap: anywhere; }
     .credit .admin-link { color: var(--muted); margin-left: 6px; text-decoration: none; }
 
     .shape .del {
@@ -194,6 +195,7 @@
       Powered by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a> (ml5.js, MIT)
       and Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a> data (CC BY 4.0).
       <a id="adminLink" class="admin-link" href="/login">🔑 Admin</a>
+      <br>Drawings you teach are sent for review with your browser, device type and time zone.
     </p>
   </div>
   <script>
@@ -399,6 +401,10 @@
       ];
 
       // ---- Templates (built-in + taught, saved in this browser) ----
+      // Cuts by characters, not UTF-16 units, so emoji are never split in half.
+      // Declared before loadCustom() runs, which needs it.
+      const clip = (name) => Array.from(name.trim()).slice(0, 40).join('');
+
       let templates = [];
       let custom = loadCustom();
       // Taught by the admin and loaded from the backend for every visitor.
@@ -406,9 +412,6 @@
       // Visitors' suggestions waiting for the admin; only loaded in admin mode.
       let pending = [];
       let adminToken = null;
-
-      // Cuts by characters, not UTF-16 units, so emoji are never split in half.
-      const clip = (name) => Array.from(name.trim()).slice(0, 40).join('');
 
       function validPoint(p) { return Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]); }
 
@@ -816,6 +819,43 @@
 
       const toWire = (saved) => saved.map((s) => s.map((p) => [Math.round(p.x), Math.round(p.y)]));
 
+      // Rough details for the review list. The time zone stands in for location: no permission
+      // prompt and no third-party IP lookup.
+      function visitorInfo() {
+        const ua = navigator.userAgent;
+        const touch = navigator.maxTouchPoints > 1;
+        const version = (re) => (ua.match(re) || [])[1] || '';
+        const browser =
+          /Edg(?:e|A|iOS)?\//.test(ua) ? 'Edge ' + version(/Edg(?:e|A|iOS)?\/(\d+)/)
+          : /OPR\//.test(ua) ? 'Opera ' + version(/OPR\/(\d+)/)
+          : /SamsungBrowser\//.test(ua) ? 'Samsung Internet ' + version(/SamsungBrowser\/(\d+)/)
+          : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox ' + version(/(?:FxiOS|Firefox)\/(\d+)/)
+          : /CriOS\/|Chrome\//.test(ua) ? 'Chrome ' + version(/(?:CriOS|Chrome)\/(\d+)/)
+          : /Safari\//.test(ua) ? 'Safari ' + version(/Version\/(\d+)/)
+          : 'Other';
+        const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch);
+        const os =
+          /Windows NT/.test(ua) ? 'Windows'
+          : /Android/.test(ua) ? 'Android ' + version(/Android (\d+)/)
+          : /iPhone/.test(ua) ? 'iOS ' + version(/OS (\d+)_/)
+          : ipad ? 'iPadOS'
+          : /Mac OS X/.test(ua) ? 'macOS'
+          : /CrOS/.test(ua) ? 'ChromeOS'
+          : /Linux/.test(ua) ? 'Linux'
+          : 'Other';
+        const device = /iPhone|Mobi/.test(ua) ? 'Phone' : ipad || /Android/.test(ua) ? 'Tablet' : 'Desktop';
+        let timeZone = '';
+        try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* unknown */ }
+        return {
+          browser: browser.trim(),
+          os: os.trim(),
+          device,
+          screen: screen.width + '×' + screen.height,
+          language: navigator.language || '',
+          timeZone,
+        };
+      }
+
       // Visitors' examples teach their own browser right away and are sent to the admin for review;
       // the admin's go straight to everyone.
       async function remember(name, thanks) {
@@ -826,7 +866,7 @@
         if (!adminToken) {
           keepLocal(name, saved);
           try {
-            const res = await postApi({ action: 'suggestDoodle', name, strokes: toWire(saved) });
+            const res = await postApi({ action: 'suggestDoodle', name, strokes: toWire(saved), info: visitorInfo() });
             if (res.ok) say(thanks + ' I’ll share it with everyone once it’s reviewed. 📨');
           } catch {
             // It still works in this browser.
@@ -869,8 +909,16 @@
         return res.json();
       }
 
+      const INFO_FIELDS = ['browser', 'os', 'device', 'screen', 'language', 'timeZone'];
+
       const parseList = (list) => list
-        .map((d) => { const doodle = parseDoodle(d); return doodle && typeof d.id === 'string' ? { ...doodle, id: d.id } : null; })
+        .map((d) => {
+          const doodle = parseDoodle(d);
+          if (!doodle || typeof d.id !== 'string') return null;
+          const info = {};
+          for (const k of INFO_FIELDS) if (typeof d.info?.[k] === 'string' && d.info[k]) info[k] = d.info[k];
+          return { ...doodle, id: d.id, info };
+        })
         .filter(Boolean);
 
       async function loadShared() {
@@ -1013,6 +1061,14 @@
           const c = document.createElement('canvas');
           drawThumb(c, item.strokes);
           card.append(c, el('div', '', item.name));
+          if (item.info && Object.keys(item.info).length) {
+            const { browser, os, device, timeZone } = item.info;
+            const icon = device === 'Phone' ? '📱 ' : device === 'Tablet' ? '📲 ' : device === 'Desktop' ? '💻 ' : '';
+            const place = timeZone ? '📍 ' + timeZone.split('/').pop().replace(/_/g, ' ') : '';
+            const meta = el('div', 'meta', icon + [browser, os].filter(Boolean).join(' · ') + (place ? '\n' + place : ''));
+            meta.title = INFO_FIELDS.filter((k) => item.info[k]).map((k) => k + ': ' + item.info[k]).join('\n');
+            card.append(meta);
+          }
           if (onApprove) {
             const row = el('div', 'review');
             row.append(
@@ -1028,7 +1084,8 @@
       }
 
       function renderGallery() {
-        renderList('learned', 'learnedCount', 'gallery', custom, 'custom', (item) => {
+        // Visitors still learn locally, but only the admin sees the list.
+        renderList('learned', 'learnedCount', 'gallery', adminToken ? custom : [], 'custom', (item) => {
           custom.splice(custom.indexOf(item), 1);
           saveCustom();
           buildTemplates();
