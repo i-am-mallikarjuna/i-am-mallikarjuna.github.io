@@ -35,9 +35,7 @@
         }
       </div>
 
-      <button type="button" class="details-btn" (click)="openCaseStudy(project)" [attr.aria-label]="'View details for ' + project.title">
-        View case study <mat-icon>arrow_outward</mat-icon>
-      </button>
+      <button type="button" class="card-link" (click)="openCaseStudy(project)" [attr.aria-label]="'View case study for ' + project.title"></button>
     </article>
   } @empty {
     <p class="empty">No projects match this technology yet.</p>

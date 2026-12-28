@@ -66,7 +66,6 @@
         box-shadow: var(--glow);
 
         &::before { transform: scaleX(1); }
-        .details-btn mat-icon { transform: translate(3px, -3px); }
     }
 }
 
@@ -116,26 +115,22 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-bottom: 1.5rem;
 }
 
-.details-btn {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
+// Covers the whole card so a click anywhere opens the case study, while staying a real button for keyboards.
+.card-link {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
     padding: 0;
     border: none;
+    border-radius: inherit;
     background: none;
-    color: var(--brand-blue);
-    font: 600 0.95rem 'Inter', sans-serif;
     cursor: pointer;
 
-    mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-        transition: transform 0.25s ease;
+    &:focus-visible {
+        outline: 2px solid var(--brand-blue);
+        outline-offset: -2px;
     }
 }
 
