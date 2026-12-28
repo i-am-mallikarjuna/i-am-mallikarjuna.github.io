@@ -209,6 +209,7 @@
       const API_URL = 'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
       const TOKEN_KEY = 'admin_token';
       const MAX_SHARED = 300;
+      const FULL_MESSAGE = '🌍 The shared list is full (' + MAX_SHARED + '). Delete a few old ones under “Shared with everyone” to make room.';
 
       function bounds(pts) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -883,6 +884,11 @@
             return;
           }
           if (res.error === 'unauthorized') setAdmin(null);
+          if (res.error === 'full') {
+            keepLocal(name, saved);
+            say(FULL_MESSAGE + ' I saved “' + name + '” in this browser only.');
+            return;
+          }
         } catch {
           // Fall through and keep it locally.
         }
@@ -990,6 +996,7 @@
             return;
           }
           if (res.error === 'unauthorized') setAdmin(null);
+          if (res.error === 'full') { showMessage(FULL_MESSAGE); return; }
         } catch {
           // Report below.
         }
