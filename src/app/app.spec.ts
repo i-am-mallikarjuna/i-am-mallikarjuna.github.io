@@ -19,6 +19,15 @@ describe('App', () => {
     }).compileComponents();
   });
 
+  it('does not log visits from the admin browser', () => {
+    localStorage.setItem('no_tracking', '1');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    TestBed.createComponent(App).componentInstance.logVisitorData();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    localStorage.removeItem('no_tracking');
+  });
+
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;

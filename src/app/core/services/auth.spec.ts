@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AuthService } from './auth';
+import { AuthService, isTrackingDisabled } from './auth';
 
 const tokenWithExp = (exp: number) =>
   btoa(JSON.stringify({ u: 'admin', exp })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.sig';
@@ -33,5 +33,19 @@ describe('AuthService', () => {
     TestBed.resetTestingModule();
     TestBed.inject(AuthService);
     expect(localStorage.getItem('admin_token')).toBeNull();
+  });
+
+  it('stops tracking visits from the admin browser after login', async () => {
+    localStorage.removeItem('no_tracking');
+    const token = tokenWithExp(Date.now() + 60_000);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ ok: true, token })));
+    expect(isTrackingDisabled()).toBe(false);
+
+    await service.login('admin', 'secret');
+    service.logout();
+
+    expect(isTrackingDisabled()).toBe(true);
+    vi.restoreAllMocks();
+    localStorage.removeItem('no_tracking');
   });
 });

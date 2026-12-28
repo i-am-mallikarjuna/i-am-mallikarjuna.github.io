@@ -2,6 +2,16 @@ import { Injectable } from '@angular/core';
 import { postToApi } from '../data/api';
 
 const TOKEN_KEY = 'admin_token';
+// Marks the admin's browser so their own visits aren't tracked (also read by index.html for Analytics).
+export const NO_TRACKING_KEY = 'no_tracking';
+
+export function isTrackingDisabled(): boolean {
+  try {
+    return localStorage.getItem(NO_TRACKING_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 interface LoginResponse {
   ok: boolean;
@@ -42,6 +52,11 @@ export class AuthService {
     }
     sessionStorage.setItem(TOKEN_KEY, res.token);
     this.verifiedToken = res.token;
+    try {
+      localStorage.setItem(NO_TRACKING_KEY, '1');
+    } catch {
+      // Storage blocked: visits from this browser keep being tracked.
+    }
   }
 
   // Checks the signature with the server once per page load; expiry is checked locally every time.

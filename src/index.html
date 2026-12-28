@@ -27,6 +27,10 @@
       window.dataLayer = window.dataLayer || [];
       function gtag() { dataLayer.push(arguments); }
       gtag('js', new Date());
+      // The admin's browser (marked at login) isn't counted.
+      try {
+        if (localStorage.getItem('no_tracking') === '1') window['ga-disable-G-9TFHFJH6MC'] = true;
+      } catch (e) {}
 
       gtag('config', 'G-9TFHFJH6MC');
     </script>
