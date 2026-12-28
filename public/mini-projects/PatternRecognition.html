@@ -134,6 +134,9 @@
     .shape canvas { width: 56px; height: 56px; display: block; margin: 0 auto 4px; }
     .shape.custom { border-color: rgba(201, 166, 74, 0.6); }
     .shape.shared { border-color: rgba(57, 224, 127, 0.5); }
+    .shape.pending { border-color: rgba(255, 170, 60, 0.6); }
+    .shape .review { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+    .shape .review button { padding: 2px 10px; font-size: 0.85rem; }
     .credit .admin-link { color: var(--muted); margin-left: 6px; text-decoration: none; }
 
     .shape .del {
@@ -171,6 +174,11 @@
     </div>
 
     <p class="status" id="adminNote" hidden>🔑 Admin mode: your ✓ / ✗ teaches everyone.</p>
+
+    <details id="pendingList" open hidden>
+      <summary>📝 Waiting for your review (<span id="pendingCount">0</span>)</summary>
+      <div class="gallery" id="pendingGallery"></div>
+    </details>
 
     <details id="sharedList" hidden>
       <summary>🌍 Shared with everyone (<span id="sharedCount">0</span>)</summary>
@@ -395,6 +403,8 @@
       let custom = loadCustom();
       // Taught by the admin and loaded from the backend for every visitor.
       let shared = [];
+      // Visitors' suggestions waiting for the admin; only loaded in admin mode.
+      let pending = [];
       let adminToken = null;
 
       // Cuts by characters, not UTF-16 units, so emoji are never split in half.
@@ -804,21 +814,28 @@
           || null;
       }
 
-      // Visitors' examples stay in their browser; the admin's go to the backend for everyone.
+      const toWire = (saved) => saved.map((s) => s.map((p) => [Math.round(p.x), Math.round(p.y)]));
+
+      // Visitors' examples teach their own browser right away and are sent to the admin for review;
+      // the admin's go straight to everyone.
       async function remember(name, thanks) {
         const saved = thin(strokes);
         finish(thanks);
-        if (!adminToken) { keepLocal(name, saved); return; }
-        showMessage('Sharing “' + name + '” with everyone…');
         // Only update the message if the visitor hasn't started a new drawing meanwhile.
         const say = (text) => { if (done) showMessage(text); };
+        if (!adminToken) {
+          keepLocal(name, saved);
+          try {
+            const res = await postApi({ action: 'suggestDoodle', name, strokes: toWire(saved) });
+            if (res.ok) say(thanks + ' I’ll share it with everyone once it’s reviewed. 📨');
+          } catch {
+            // It still works in this browser.
+          }
+          return;
+        }
+        showMessage('Sharing “' + name + '” with everyone…');
         try {
-          const res = await postApi({
-            action: 'addDoodle',
-            token: adminToken,
-            name,
-            strokes: saved.map((s) => s.map((p) => [Math.round(p.x), Math.round(p.y)])),
-          });
+          const res = await postApi({ action: 'addDoodle', token: adminToken, name, strokes: toWire(saved) });
           if (res.ok && typeof res.id === 'string') {
             shared.push({ id: res.id, name, strokes: saved });
             buildTemplates();
@@ -852,15 +869,16 @@
         return res.json();
       }
 
+      const parseList = (list) => list
+        .map((d) => { const doodle = parseDoodle(d); return doodle && typeof d.id === 'string' ? { ...doodle, id: d.id } : null; })
+        .filter(Boolean);
+
       async function loadShared() {
         try {
           const res = await fetch(API_URL + '?action=doodles');
           const data = await res.json();
           if (!Array.isArray(data?.doodles)) return;
-          shared = data.doodles
-            .map((d) => { const doodle = parseDoodle(d); return doodle && typeof d.id === 'string' ? { ...doodle, id: d.id } : null; })
-            .filter(Boolean)
-            .slice(0, MAX_SHARED);
+          shared = parseList(data.doodles).slice(0, MAX_SHARED);
           buildTemplates();
           if (strokes.length && !done) update();
         } catch {
@@ -893,7 +911,41 @@
         adminToken = token;
         document.getElementById('adminNote').hidden = !token;
         document.getElementById('adminLink').hidden = !!token;
+        if (!token) pending = [];
         renderGallery();
+        if (token) loadPending();
+      }
+
+      async function loadPending() {
+        try {
+          const res = await postApi({ action: 'pendingDoodles', token: adminToken });
+          if (res.error === 'unauthorized') { setAdmin(null); return; }
+          if (!Array.isArray(res.doodles)) return;
+          pending = parseList(res.doodles);
+          renderGallery();
+        } catch {
+          // Try again on the next page load.
+        }
+      }
+
+      async function review(item, approve) {
+        try {
+          const res = await postApi({ action: approve ? 'approveDoodle' : 'rejectDoodle', token: adminToken, id: item.id });
+          if (res.ok) {
+            pending.splice(pending.indexOf(item), 1);
+            if (approve) {
+              shared.push(item);
+              buildTemplates();
+            } else {
+              renderGallery();
+            }
+            return;
+          }
+          if (res.error === 'unauthorized') setAdmin(null);
+        } catch {
+          // Report below.
+        }
+        showMessage('Couldn’t ' + (approve ? 'approve' : 'reject') + ' “' + item.name + '”. Please try again.');
       }
 
       async function forgetShared(item) {
@@ -951,7 +1003,7 @@
         }
       }
 
-      function renderList(listId, countId, galleryId, items, cls, onForget) {
+      function renderList(listId, countId, galleryId, items, cls, onForget, onApprove) {
         const gallery = document.getElementById(galleryId);
         document.getElementById(listId).hidden = !items.length;
         document.getElementById(countId).textContent = items.length;
@@ -960,7 +1012,17 @@
           const card = el('div', 'shape ' + cls);
           const c = document.createElement('canvas');
           drawThumb(c, item.strokes);
-          card.append(button('del', '×', 'Forget ' + item.name, () => onForget(item)), c, el('div', '', item.name));
+          card.append(c, el('div', '', item.name));
+          if (onApprove) {
+            const row = el('div', 'review');
+            row.append(
+              button('approve', '✓', 'Approve ' + item.name + ' for everyone', () => onApprove(item)),
+              button('reject', '✗', 'Reject ' + item.name, () => onForget(item)),
+            );
+            card.append(row);
+          } else {
+            card.prepend(button('del', '×', 'Forget ' + item.name, () => onForget(item)));
+          }
           gallery.append(card);
         }
       }
@@ -972,6 +1034,8 @@
           buildTemplates();
         });
         renderList('sharedList', 'sharedCount', 'sharedGallery', adminToken ? shared : [], 'shared', forgetShared);
+        renderList('pendingList', 'pendingCount', 'pendingGallery', adminToken ? pending : [], 'pending',
+          (item) => review(item, false), (item) => review(item, true));
       }
 
       window.addEventListener('resize', resize);
