@@ -6,7 +6,7 @@ import { AuthService } from '../../core/services/auth';
 import { Reveal } from '../../shared/reveal/reveal';
 
 // Shown pinned until the admin saves a pin list on the backend.
-export const DEFAULT_PINS = ['mini-projects/PatternRecognition.html'];
+export const DEFAULT_PINS: string[] = [];
 
 // Games live in the separate retro-games repo, served by its own GitHub Pages site.
 const GAMES = 'https://i-am-mallikarjuna.github.io/retro-games';
@@ -30,7 +30,6 @@ export class Playground implements OnInit {
     { emoji: '🛸', title: '3D Drone Light Show Generator', path: `${GAMES}/3D%20Drone%20Light%20Show%20Generator.html`, description: 'Create and watch 3D drone light shows.' },
     { emoji: '🐍', title: 'Neon Snake 3D', path: `${GAMES}/Neon%20Snake%203D.html`, description: 'The classic snake game in neon 3D.' },
     { emoji: '🏒', title: 'Neon Table Hockey', path: `${GAMES}/Neon%20Table%20Hockey.html`, description: 'A glowing neon air hockey game.' },
-    { emoji: '🔮', title: 'Doodle Guesser', path: 'mini-projects/PatternRecognition.html', description: 'Draw a letter, number or doodle (fish, house, sun…) and watch it get recognized.' },
     { emoji: '🌳', title: 'Digital Wish Tree', path: 'mini-projects/DigitalWishTree.html', description: 'An interactive digital tree for sharing wishes.' },
     { emoji: '👻', title: 'Boo', path: 'mini-projects/Boo.html', description: 'A playful interactive experience.' },
     { emoji: '🕳️', title: 'Funny Black Holes', path: 'mini-projects/FunnyBlackHoles.html', description: 'A cosmic journey into gravitational anomalies.' },

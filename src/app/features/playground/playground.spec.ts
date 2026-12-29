@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { DEFAULT_PINS, Playground } from './playground';
+import { Playground } from './playground';
 
 const json = (body: object) => new Response(JSON.stringify(body));
 
@@ -24,16 +24,15 @@ describe('Playground', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => vi.restoreAllMocks());
 
-  it('shows the default pins first when the backend has no pin list', async () => {
+  it('keeps the listed order when the backend has no pin list', async () => {
     await create({ defaultTheme: null });
-    expect(component.filteredProjects()[0].path).toBe(DEFAULT_PINS[0]);
+    expect(component.filteredProjects().map((p) => p.path)).toEqual(component.projects.map((p) => p.path));
   });
 
   it('orders projects by the pin list saved on the backend', async () => {
     const pins = ['mini-projects/Boo.html', 'mini-projects/vibrate.html'];
     await create({ pinnedPlayground: pins });
     expect(component.filteredProjects().slice(0, 2).map((p) => p.path)).toEqual(pins);
-    expect(component.isPinned(DEFAULT_PINS[0])).toBe(false);
   });
 
   it('keeps pins first while searching', async () => {

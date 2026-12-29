@@ -9,6 +9,12 @@ import { Login } from './features/login/login';
 import { Admin } from './features/admin/admin';
 import { authGuard } from './core/guards/auth.guard';
 
+// Full page load, since the doodle page lives outside the Angular app.
+const toDrawPage = () => {
+    window.location.replace('/draw/');
+    return false;
+};
+
 export const routes: Routes = [
     { path: '', component: Home },       
     { path: 'contact', component: Wildcard },
@@ -27,5 +33,8 @@ export const routes: Routes = [
     { path: 'thoughts', component: Thoughts, data: { hideFooter: true } },
     { path: 'custom-page', redirectTo: 'thoughts' },
     { path: 'destruct', component: Destruction},
+    // The doodle page is a static file in public/draw; unlisted on purpose.
+    { path: 'draw', children: [], canActivate: [toDrawPage] },
+    { path: 'drawing', children: [], canActivate: [toDrawPage] },
     { path: '**', redirectTo: '' }
 ];

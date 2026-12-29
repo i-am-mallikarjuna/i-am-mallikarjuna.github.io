@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
   <title>Doodle Guesser</title>
   <style>
     :root {
@@ -87,78 +88,17 @@
     }
 
     button:hover { border-color: var(--brand); }
-    button.primary { background: var(--brand); color: #04120a; border-color: var(--brand); font-weight: 600; }
-    button.gold { border-color: var(--accent); color: var(--accent); }
-
-    .score-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; }
-    .feedback { padding: 4px 12px; font-size: 1rem; line-height: 1.4; }
-    .feedback.yes:hover { border-color: var(--brand); color: var(--brand); }
-    .feedback.no:hover { border-color: #ff6b6b; color: #ff6b6b; }
-
-    .fix { margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    .fix-title { color: var(--muted); font-size: 0.9rem; }
-    .fix-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-    .fix-row button { padding: 6px 14px; font-size: 0.9rem; }
-
-    .fix input {
-      font: inherit;
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--accent);
-      background: var(--card);
-      color: var(--text);
-      min-width: 0;
-      width: 200px;
-    }
-
-    details { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
-    summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
-    details .gallery { margin-top: 10px; }
 
     .credit { margin: 18px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1.5; }
     .credit a { color: var(--brand); }
 
-    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; }
 
-    .shape {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 8px 6px 6px;
-      text-align: center;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    .shape canvas { width: 56px; height: 56px; display: block; margin: 0 auto 4px; }
-    .shape.custom { border-color: rgba(201, 166, 74, 0.6); }
-    .shape.shared { border-color: rgba(57, 224, 127, 0.5); }
-    .shape.pending { border-color: rgba(255, 170, 60, 0.6); }
-    .shape .review { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
-    .shape .review button { padding: 2px 10px; font-size: 0.85rem; }
-    .shape .meta { margin-top: 4px; font-size: 0.68rem; line-height: 1.3; opacity: 0.8; white-space: pre-line; overflow-wrap: anywhere; }
-    .credit .admin-link { color: var(--muted); margin-left: 6px; text-decoration: none; }
-
-    .shape .del {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      padding: 0 7px;
-      line-height: 20px;
-      font-size: 0.85rem;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-    }
-
-    .shape .del:hover { color: #ff6b6b; }
   </style>
 </head>
 
 <body>
   <h1>🔮 Doodle Guesser</h1>
-  <p class="hint">Draw anything and I'll guess it. Tap ✓ or ✗ to help me learn.</p>
+  <p class="hint">Draw anything and I'll guess it.</p>
   <p class="status" id="status" aria-live="polite">🧠 Loading…</p>
 
   <div class="wrap">
@@ -174,42 +114,17 @@
       <button id="clearBtn">Clear</button>
     </div>
 
-    <p class="status" id="adminNote" hidden>🔑 Admin mode: your ✓ / ✗ teaches everyone.</p>
-
-    <details id="pendingList" open hidden>
-      <summary>📝 Waiting for your review (<span id="pendingCount">0</span>)</summary>
-      <div class="gallery" id="pendingGallery"></div>
-    </details>
-
-    <details id="sharedList" hidden>
-      <summary>🌍 Shared with everyone (<span id="sharedCount">0</span>)</summary>
-      <div class="gallery" id="sharedGallery"></div>
-    </details>
-
-    <details id="learned" hidden>
-      <summary>🧠 Learned from you (<span id="learnedCount">0</span>) · saved in this browser</summary>
-      <div class="gallery" id="gallery"></div>
-    </details>
-
     <p class="credit">
       Powered by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a> (ml5.js, MIT)
       and Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a> data (CC BY 4.0).
-      <a id="adminLink" class="admin-link" href="/login">🔑 Admin</a>
-      <br>Drawings you teach are sent for review with your browser, device type and time zone.
     </p>
   </div>
   <script>
     (function () {
       const P = (x, y) => ({ x, y });
       const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-      const STORAGE_KEY = 'patternRecognition.custom';
-      const MAX_CUSTOM = 100;
-      const MODEL_DIR = 'doodlenet/';
-      // Same backend and admin token as the main site (src/app/core/data/api.ts, core/services/auth.ts).
-      const API_URL = 'https://script.google.com/macros/s/AKfycbx0Eue1DOaF03gYhCM5BD0AWfj0ihMwN1IkQfUkLAtHThfchJHPLg_1rgxKW3uR8j5kaw/exec';
-      const TOKEN_KEY = 'admin_token';
-      const MAX_SHARED = 300;
-      const FULL_MESSAGE = '🌍 The shared list is full (' + MAX_SHARED + '). Delete a few old ones under “Shared with everyone” to make room.';
+      const MODEL_DIR = '/draw/doodlenet/';
+
 
       function bounds(pts) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -401,65 +316,14 @@
         ['Infinity ∞', SHAPE, 'A0.25,0.25,0.25,0.25,0,360 | A0.75,0.25,0.25,0.25,180,540'],
       ];
 
-      // ---- Templates (built-in + taught, saved in this browser) ----
-      // Cuts by characters, not UTF-16 units, so emoji are never split in half.
-      // Declared before loadCustom() runs, which needs it.
-      const clip = (name) => Array.from(name.trim()).slice(0, 40).join('');
-
+      // ---- Templates ----
       let templates = [];
-      let custom = loadCustom();
-      // Taught by the admin and loaded from the backend for every visitor.
-      let shared = [];
-      // Visitors' suggestions waiting for the admin; only loaded in admin mode.
-      let pending = [];
-      let adminToken = null;
-
-      function validPoint(p) { return Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]); }
-
-      function parseDoodle(c) {
-        if (!c || typeof c.name !== 'string' || !c.name.trim()) return null;
-        // Older versions stored a single stroke as "points".
-        const raw = Array.isArray(c.strokes) ? c.strokes : Array.isArray(c.points) ? [c.points] : null;
-        if (!raw || !raw.every((s) => Array.isArray(s) && s.length && s.every(validPoint))) return null;
-        const strokes = raw.map((s) => s.map(([x, y]) => P(x, y)));
-        if (strokes.reduce((n, s) => n + s.length, 0) < 2) return null;
-        return { name: clip(c.name), strokes };
-      }
-
-      function loadCustom() {
-        try {
-          const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-          return Array.isArray(data) ? data.map(parseDoodle).filter(Boolean).slice(-MAX_CUSTOM) : [];
-        } catch {
-          return [];
-        }
-      }
-
-      function saveCustom() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(custom.map((c) => ({
-            name: c.name,
-            strokes: c.strokes.map((s) => s.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10])),
-          }))));
-        } catch {
-          // Storage full or blocked (private mode): the drawing still works until the page closes.
-        }
-      }
-
-      // Keeps saved drawings small: at most ~160 points in total.
-      function thin(strokes) {
-        const total = strokes.reduce((n, s) => n + s.length, 0);
-        const step = Math.max(1, Math.ceil(total / 160));
-        return strokes.map((s) => s.filter((_, i) => i % step === 0 || i === s.length - 1));
-      }
 
       function buildTemplates() {
         templates = BUILT_IN.map(([label, kind, spec]) => {
           const strokes = parsePath(spec);
           return { label, kind, strokes: strokes.length, cloud: pNormalize(strokes) };
         });
-        for (const c of [...shared, ...custom]) templates.push({ label: c.name, kind: 'custom', strokes: c.strokes.length, cloud: pNormalize(c.strokes) });
-        renderGallery();
       }
 
       // ---- DoodleNet: 345 Quick, Draw! categories, run in plain JS (no TensorFlow download) ----
@@ -604,15 +468,13 @@
       // Tuned on synthetic wobbly samples. The drawing model is often very sure about letters
       // (T looks like a "nail", 8 like a "snowman"), so a close letter match turns its vote down.
       const P_MID = 1.05, P_SLOPE = 0.15, EXTRA_STROKE_PENALTY = 0.4, LETTER_DAMPING = 0.95;
-      // Taught drawings come from a single example, so allow a looser match.
-      const CUSTOM_MID = 1.4;
 
       function recognize(strokes) {
         const guesses = new Map();
         const add = (label, conf) => { if (!(guesses.get(label) >= conf)) guesses.set(label, conf); };
         let letterTop = 0;
         for (const r of pRecognize(strokes).slice(0, 4)) {
-          let conf = 1 / (1 + Math.exp((r.d - (r.kind === 'custom' ? CUSTOM_MID : P_MID)) / P_SLOPE));
+          let conf = 1 / (1 + Math.exp((r.d - P_MID) / P_SLOPE));
           // A drawing with many more strokes than the template (a sun's rays, a face's eyes) is something else.
           const extra = strokes.length - (r.strokes + 1);
           if (extra > 0) conf *= Math.pow(EXTRA_STROKE_PENALTY, extra);
@@ -635,13 +497,9 @@
       const statusEl = document.getElementById('status');
 
       const MIN_CONF = 0.4;
-      // Already-sure guesses don't need another example; saving one would only crowd out corrections.
-      const CONFIRM_SAVE_BELOW = 0.85;
       let strokes = [];
       let drawing = false;
       let timer = 0;
-      // After feedback the next stroke starts a fresh drawing.
-      let done = false;
 
       function resize() {
         const dpr = window.devicePixelRatio || 1;
@@ -681,7 +539,6 @@
       canvas.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         canvas.setPointerCapture(e.pointerId);
-        if (done) clearPad();
         clearTimeout(timer);
         drawing = true;
         strokes.push([pointOf(e)]);
@@ -724,13 +581,6 @@
         return node;
       }
 
-      function button(cls, text, label, onClick) {
-        const b = el('button', cls, text);
-        if (label) { b.title = label; b.setAttribute('aria-label', label); }
-        b.addEventListener('click', onClick);
-        return b;
-      }
-
       function showMessage(text) {
         resultEl.replaceChildren(el('div', 'score', text));
       }
@@ -744,284 +594,13 @@
         const sure = top.conf >= MIN_CONF;
         resultEl.append(
           el('div', sure ? 'name' : 'name unsure', sure ? top.label : 'Hmm… ' + top.label + '?'),
-          el('div', 'score-row'),
+          el('div', 'score', pct(top.conf) + ' sure'),
         );
-        resultEl.lastChild.append(
-          el('span', 'score', pct(top.conf) + ' sure'),
-          button('feedback yes', '✓', 'Correct', () => confirmGuess(top)),
-          button('feedback no', '✗', 'Wrong — tell me what it is', () => askForAnswer(guesses.slice(1, 4))),
-        );
-      }
-
-      function confirmGuess(top) {
-        if (top.conf < CONFIRM_SAVE_BELOW) {
-          remember(top.label, 'Thanks! I’ll be more sure next time. 👍');
-        } else {
-          finish('Thanks! 👍');
-        }
-      }
-
-      function askForAnswer(others) {
-        const fix = el('div', 'fix');
-        fix.append(el('div', 'fix-title', 'Oops! What is it?'));
-        if (others.length) {
-          const row = el('div', 'fix-row');
-          for (const g of others) row.append(button('', g.label, null, () => correct(g.label)));
-          fix.append(row);
-        }
-        const input = el('input');
-        input.maxLength = 40;
-        input.placeholder = 'Type the answer';
-        input.autocomplete = 'off';
-        input.setAttribute('aria-label', 'What is it?');
-        const save = () => { if (input.value.trim()) correct(input.value); else input.focus(); };
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
-        const row = el('div', 'fix-row');
-        row.append(input, button('primary', 'Submit', null, save));
-        fix.append(row);
-        resultEl.querySelector('.fix')?.remove();
-        resultEl.append(fix);
-        input.focus();
-      }
-
-      function correct(answer) {
-        const name = knownLabel(answer) || clip(answer);
-        remember(name, 'Got it — that’s “' + name + '”. I’ll remember! 🧠');
-      }
-
-      function finish(text) {
-        showMessage(text);
-        done = true;
-      }
-
-      // Use the label the recognizers already use when the answer matches it ("fish" -> "Fish 🐟"),
-      // so taught examples and the drawing model vote for the same thing.
-      const simplify = (t) => t.replace(/[^A-Za-z0-9]+/g, ' ').trim();
-
-      function knownLabel(answer) {
-        const t = answer.trim();
-        // A single character keeps its case: "m" and "M" are different letters.
-        if (Array.from(t).length === 1) {
-          const hit = BUILT_IN.find(([label, kind]) => kind !== SHAPE && label.split(' / ').includes(t));
-          if (hit) return (hit[1] === LETTER ? 'Letter ' : 'Number ') + hit[0];
-        }
-        const key = simplify(t);
-        if (!key) return null;
-        const known = [
-          ...shared.map((c) => c.name),
-          ...custom.map((c) => c.name),
-          ...labels.map(drawingLabel),
-          ...BUILT_IN.map(([label, kind]) => (kind === LETTER ? 'Letter ' : kind === NUMBER ? 'Number ' : '') + label),
-        ];
-        return known.find((k) => simplify(k) === key)
-          || known.find((k) => !k.startsWith('Letter ') && simplify(k).toLowerCase() === key.toLowerCase())
-          || null;
-      }
-
-      const toWire = (saved) => saved.map((s) => s.map((p) => [Math.round(p.x), Math.round(p.y)]));
-
-      // Rough details for the review list. The time zone stands in for location: no permission
-      // prompt and no third-party IP lookup.
-      function visitorInfo() {
-        const ua = navigator.userAgent;
-        const touch = navigator.maxTouchPoints > 1;
-        const version = (re) => (ua.match(re) || [])[1] || '';
-        const browser =
-          /Edg(?:e|A|iOS)?\//.test(ua) ? 'Edge ' + version(/Edg(?:e|A|iOS)?\/(\d+)/)
-          : /OPR\//.test(ua) ? 'Opera ' + version(/OPR\/(\d+)/)
-          : /SamsungBrowser\//.test(ua) ? 'Samsung Internet ' + version(/SamsungBrowser\/(\d+)/)
-          : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox ' + version(/(?:FxiOS|Firefox)\/(\d+)/)
-          : /CriOS\/|Chrome\//.test(ua) ? 'Chrome ' + version(/(?:CriOS|Chrome)\/(\d+)/)
-          : /Safari\//.test(ua) ? 'Safari ' + version(/Version\/(\d+)/)
-          : 'Other';
-        const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch);
-        const os =
-          /Windows NT/.test(ua) ? 'Windows'
-          : /Android/.test(ua) ? 'Android ' + version(/Android (\d+)/)
-          : /iPhone/.test(ua) ? 'iOS ' + version(/OS (\d+)_/)
-          : ipad ? 'iPadOS'
-          : /Mac OS X/.test(ua) ? 'macOS'
-          : /CrOS/.test(ua) ? 'ChromeOS'
-          : /Linux/.test(ua) ? 'Linux'
-          : 'Other';
-        const device = /iPhone|Mobi/.test(ua) ? 'Phone' : ipad || /Android/.test(ua) ? 'Tablet' : 'Desktop';
-        let timeZone = '';
-        try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* unknown */ }
-        return {
-          browser: browser.trim(),
-          os: os.trim(),
-          device,
-          screen: screen.width + '×' + screen.height,
-          language: navigator.language || '',
-          timeZone,
-        };
-      }
-
-      // Visitors' examples teach their own browser right away and are sent to the admin for review;
-      // the admin's go straight to everyone.
-      async function remember(name, thanks) {
-        const saved = thin(strokes);
-        finish(thanks);
-        // Only update the message if the visitor hasn't started a new drawing meanwhile.
-        const say = (text) => { if (done) showMessage(text); };
-        if (!adminToken) {
-          keepLocal(name, saved);
-          try {
-            const res = await postApi({ action: 'suggestDoodle', name, strokes: toWire(saved), info: visitorInfo() });
-            if (res.ok) say(thanks + ' I’ll share it with everyone once it’s reviewed. 📨');
-          } catch {
-            // It still works in this browser.
-          }
-          return;
-        }
-        showMessage('Sharing “' + name + '” with everyone…');
-        try {
-          const res = await postApi({ action: 'addDoodle', token: adminToken, name, strokes: toWire(saved) });
-          if (res.ok && typeof res.id === 'string') {
-            shared.push({ id: res.id, name, strokes: saved });
-            buildTemplates();
-            say(thanks + ' Shared with everyone 🌍');
-            return;
-          }
-          if (res.error === 'unauthorized') setAdmin(null);
-          if (res.error === 'full') {
-            keepLocal(name, saved);
-            say(FULL_MESSAGE + ' I saved “' + name + '” in this browser only.');
-            return;
-          }
-        } catch {
-          // Fall through and keep it locally.
-        }
-        keepLocal(name, saved);
-        say('Couldn’t share it, so I saved “' + name + '” in this browser only.');
-      }
-
-      function keepLocal(name, saved) {
-        if (custom.length >= MAX_CUSTOM) custom.shift();
-        custom.push({ name, strokes: saved });
-        saveCustom();
-        buildTemplates();
-      }
-
-      // ---- Backend: shared drawings and admin check ----
-      // text/plain keeps the request "simple", so Apps Script doesn't need a CORS preflight.
-      async function postApi(body) {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(body),
-        });
-        if (!res.ok) throw new Error('Request failed (' + res.status + ')');
-        return res.json();
-      }
-
-      const INFO_FIELDS = ['browser', 'os', 'device', 'screen', 'language', 'timeZone'];
-
-      const parseList = (list) => list
-        .map((d) => {
-          const doodle = parseDoodle(d);
-          if (!doodle || typeof d.id !== 'string') return null;
-          const info = {};
-          for (const k of INFO_FIELDS) if (typeof d.info?.[k] === 'string' && d.info[k]) info[k] = d.info[k];
-          return { ...doodle, id: d.id, info };
-        })
-        .filter(Boolean);
-
-      async function loadShared() {
-        try {
-          const res = await fetch(API_URL + '?action=doodles');
-          const data = await res.json();
-          if (!Array.isArray(data?.doodles)) return;
-          shared = parseList(data.doodles).slice(0, MAX_SHARED);
-          buildTemplates();
-          if (strokes.length && !done) update();
-        } catch {
-          // Shared drawings are a bonus; everything else works without them.
-        }
-      }
-
-      function tokenExpired(token) {
-        try {
-          const payload = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
-          return !(Number(JSON.parse(atob(payload)).exp) > Date.now());
-        } catch {
-          return true;
-        }
-      }
-
-      // The admin token lives in sessionStorage (per tab), so this only works after logging in from this tab.
-      async function checkAdmin() {
-        const token = sessionStorage.getItem(TOKEN_KEY);
-        if (!token || tokenExpired(token)) return;
-        try {
-          const res = await postApi({ action: 'verify', token });
-          if (res.ok) setAdmin(token);
-        } catch {
-          // Stay in visitor mode.
-        }
-      }
-
-      function setAdmin(token) {
-        adminToken = token;
-        document.getElementById('adminNote').hidden = !token;
-        document.getElementById('adminLink').hidden = !!token;
-        if (!token) pending = [];
-        renderGallery();
-        if (token) loadPending();
-      }
-
-      async function loadPending() {
-        try {
-          const res = await postApi({ action: 'pendingDoodles', token: adminToken });
-          if (res.error === 'unauthorized') { setAdmin(null); return; }
-          if (!Array.isArray(res.doodles)) return;
-          pending = parseList(res.doodles);
-          renderGallery();
-        } catch {
-          // Try again on the next page load.
-        }
-      }
-
-      async function review(item, approve) {
-        try {
-          const res = await postApi({ action: approve ? 'approveDoodle' : 'rejectDoodle', token: adminToken, id: item.id });
-          if (res.ok) {
-            pending.splice(pending.indexOf(item), 1);
-            if (approve) {
-              shared.push(item);
-              buildTemplates();
-            } else {
-              renderGallery();
-            }
-            return;
-          }
-          if (res.error === 'unauthorized') setAdmin(null);
-          if (res.error === 'full') { showMessage(FULL_MESSAGE); return; }
-        } catch {
-          // Report below.
-        }
-        showMessage('Couldn’t ' + (approve ? 'approve' : 'reject') + ' “' + item.name + '”. Please try again.');
-      }
-
-      async function forgetShared(item) {
-        try {
-          const res = await postApi({ action: 'deleteDoodle', token: adminToken, id: item.id });
-          if (res.ok) {
-            shared.splice(shared.indexOf(item), 1);
-            buildTemplates();
-            return;
-          }
-          if (res.error === 'unauthorized') setAdmin(null);
-        } catch {
-          // Report below.
-        }
-        showMessage('Couldn’t delete “' + item.name + '”. Please try again.');
       }
 
       function clearPad() {
         clearTimeout(timer);
         strokes = [];
-        done = false;
         resultEl.textContent = '';
         redraw();
       }
@@ -1030,88 +609,17 @@
       document.getElementById('undoBtn').addEventListener('click', () => {
         clearTimeout(timer);
         strokes.pop();
-        done = false;
         redraw();
         update();
       });
 
-      // ---- Learned from you ----
-      function drawThumb(c, strokeList) {
-        const g = c.getContext('2d');
-        const dpr = window.devicePixelRatio || 1;
-        c.width = c.height = 56 * dpr;
-        g.scale(dpr, dpr);
-        const b = bounds(strokeList.flat());
-        const s = 44 / Math.max(b.w, b.h, 1e-6);
-        const ox = (56 - b.w * s) / 2, oy = (56 - b.h * s) / 2;
-        g.strokeStyle = '#c9a64a';
-        g.lineWidth = 2.5;
-        g.lineCap = g.lineJoin = 'round';
-        for (const st of strokeList) {
-          g.beginPath();
-          st.forEach((p, i) => {
-            const x = ox + (p.x - b.minX) * s, y = oy + (p.y - b.minY) * s;
-            i ? g.lineTo(x, y) : g.moveTo(x, y);
-          });
-          if (st.length === 1) g.lineTo(ox + (st[0].x - b.minX) * s + 0.5, oy + (st[0].y - b.minY) * s);
-          g.stroke();
-        }
-      }
-
-      function renderList(listId, countId, galleryId, items, cls, onForget, onApprove) {
-        const gallery = document.getElementById(galleryId);
-        document.getElementById(listId).hidden = !items.length;
-        document.getElementById(countId).textContent = items.length;
-        gallery.replaceChildren();
-        for (const item of [...items].reverse()) {
-          const card = el('div', 'shape ' + cls);
-          const c = document.createElement('canvas');
-          drawThumb(c, item.strokes);
-          card.append(c, el('div', '', item.name));
-          if (item.info && Object.keys(item.info).length) {
-            const { browser, os, device, timeZone } = item.info;
-            const icon = device === 'Phone' ? '📱 ' : device === 'Tablet' ? '📲 ' : device === 'Desktop' ? '💻 ' : '';
-            const place = timeZone ? '📍 ' + timeZone.split('/').pop().replace(/_/g, ' ') : '';
-            const meta = el('div', 'meta', icon + [browser, os].filter(Boolean).join(' · ') + (place ? '\n' + place : ''));
-            meta.title = INFO_FIELDS.filter((k) => item.info[k]).map((k) => k + ': ' + item.info[k]).join('\n');
-            card.append(meta);
-          }
-          if (onApprove) {
-            const row = el('div', 'review');
-            row.append(
-              button('approve', '✓', 'Approve ' + item.name + ' for everyone', () => onApprove(item)),
-              button('reject', '✗', 'Reject ' + item.name, () => onForget(item)),
-            );
-            card.append(row);
-          } else {
-            card.prepend(button('del', '×', 'Forget ' + item.name, () => onForget(item)));
-          }
-          gallery.append(card);
-        }
-      }
-
-      function renderGallery() {
-        // Visitors still learn locally, but only the admin sees the list.
-        renderList('learned', 'learnedCount', 'gallery', adminToken ? custom : [], 'custom', (item) => {
-          custom.splice(custom.indexOf(item), 1);
-          saveCustom();
-          buildTemplates();
-        });
-        renderList('sharedList', 'sharedCount', 'sharedGallery', adminToken ? shared : [], 'shared', forgetShared);
-        renderList('pendingList', 'pendingCount', 'pendingGallery', adminToken ? pending : [], 'pending',
-          (item) => review(item, false), (item) => review(item, true));
-      }
-
       window.addEventListener('resize', resize);
-      document.getElementById('adminLink').href = '/login?returnUrl=' + encodeURIComponent(location.pathname);
       buildTemplates();
       resize();
-      loadShared();
-      checkAdmin();
 
       loadModel().then(() => {
         statusEl.textContent = '';
-        if (strokes.length && !done) update();
+        if (strokes.length) update();
       }).catch(() => {
         statusEl.textContent = '⚠️ Couldn’t load the drawing model. Letters and numbers still work.';
       });
