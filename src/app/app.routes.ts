@@ -21,6 +21,8 @@ export const routes: Routes = [
     { path: 'resume', component: Resume },
     { path: 'playground', component: Playground },
     { path: 'mini-projects', redirectTo: 'playground' },
+    // Lazy, since the solver and 3D view are large.
+    { path: 'cube-solver', loadComponent: () => import('./features/cube-solver/cube-solver').then((m) => m.CubeSolver) },
     { path: 'login', component: Login },
     { path: 'admin', component: Admin, canActivate: [authGuard] },
     // Lazy, so visitors never download the editor.

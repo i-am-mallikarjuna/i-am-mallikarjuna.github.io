@@ -36,7 +36,8 @@
             "styles": ["src/styles.scss"],
             "security": {
               "autoCsp": true
-            }
+            },
+            "webWorkerTsConfig": "tsconfig.worker.json"
           },
           "configurations": {
             "production": {

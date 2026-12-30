@@ -1,0 +1,137 @@
+<section class="solver">
+  <header class="section-header">
+    <span class="eyebrow">Mini project</span>
+    <h2>4x4 <span class="gradient-text">Cube Solver</span></h2>
+    <p>Show your cube to the camera, then follow the spoken steps one move at a time.</p>
+  </header>
+
+  <div class="toolbar">
+    @if (speechSupported) {
+      <button class="btn btn-ghost" type="button" (click)="toggleSound()" [attr.aria-pressed]="soundOn()">
+        <mat-icon>{{ soundOn() ? 'volume_up' : 'volume_off' }}</mat-icon>{{ soundOn() ? 'Sound on' : 'Sound off' }}
+      </button>
+    }
+    @if (voiceSupported && phase() === 'guide') {
+      <button class="btn btn-ghost" type="button" (click)="toggleVoice()" [attr.aria-pressed]="voiceOn()">
+        <mat-icon>{{ voiceOn() ? 'mic' : 'mic_off' }}</mat-icon>{{ voiceOn() ? 'Listening' : 'Voice control' }}
+      </button>
+    }
+    @if (phase() !== 'intro') {
+      <button class="btn btn-ghost" type="button" (click)="restart()"><mat-icon>restart_alt</mat-icon>Start over</button>
+    }
+  </div>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="panel glass-card">
+    @switch (phase()) {
+      @case ('intro') {
+        <ol class="how">
+          <li>Show each of the 6 sides to the camera. The app tells you how to turn the cube.</li>
+          <li>Check the colours and tap any sticker that came out wrong.</li>
+          <li>Follow the moves. Each one is spoken and shown on a 3D cube. Say or press <b>Next</b> when done.</li>
+        </ol>
+        <p class="hint">Tip: use good, even light and avoid shiny glare on the stickers.</p>
+        <div class="actions">
+          <button class="btn btn-primary" type="button" (click)="startScan()"><mat-icon>photo_camera</mat-icon>Scan my cube</button>
+          <button class="btn btn-ghost" type="button" (click)="enterByHand()"><mat-icon>edit</mat-icon>Type colours in</button>
+        </div>
+      }
+
+      @case ('scan') {
+        <p class="instruction">
+          <b>Side {{ scanIndex() + 1 }} of 6 ({{ faceLabels[scanStep().face] }}):</b> {{ scanStep().text }}
+        </p>
+        <div class="camera">
+          <video #video playsinline muted [class.mirrored]="mirrored()"></video>
+          <div class="grid-guide" [style.width.%]="guideWidth()">
+            @for (cell of cells; track cell) {
+              <span><i [style.background]="liveAt(cell)"></i></span>
+            }
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" (click)="enterByHand()"><mat-icon>edit</mat-icon>Type colours in</button>
+          <button class="btn btn-ghost" type="button" (click)="retakePrevious()" [disabled]="scanIndex() === 0">
+            <mat-icon>undo</mat-icon>Retake previous
+          </button>
+          <button class="btn btn-primary" type="button" (click)="capture()"><mat-icon>camera</mat-icon>Capture</button>
+        </div>
+      }
+
+      @case ('review') {
+        <p class="instruction">Pick a colour, then tap stickers to fix them. Each colour needs exactly 16 stickers.</p>
+        <div class="brushes">
+          @for (color of palette; track color.name; let c = $index) {
+            <button
+              type="button"
+              class="brush"
+              [class.active]="brush() === c"
+              [class.bad]="counts()[c] !== 16"
+              (click)="brush.set(c)"
+              [attr.aria-label]="color.name + ', ' + counts()[c] + ' of 16'">
+              <i [style.background]="color.hex"></i>{{ counts()[c] }}/16
+            </button>
+          }
+        </div>
+        <div class="net">
+          @for (pos of netPositions; track $index; let face = $index) {
+            <div class="face" [style.grid-row]="pos[0]" [style.grid-column]="pos[1]">
+              <span class="label">{{ faceLabels[face] }}</span>
+              @for (cell of cells; track cell) {
+                <button
+                  type="button"
+                  [style.background]="palette[facelets()[face * 16 + cell]].hex"
+                  (click)="paint(face, cell)"
+                  [attr.aria-label]="faceLabels[face] + ' sticker ' + (cell + 1)"></button>
+              }
+            </div>
+          }
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" (click)="startScan()"><mat-icon>photo_camera</mat-icon>Scan again</button>
+          <button class="btn btn-primary" type="button" (click)="solve()" [disabled]="!countsOk()"><mat-icon>auto_fix_high</mat-icon>Solve</button>
+        </div>
+      }
+
+      @case ('solving') {
+        <p class="instruction center">Working out the moves…</p>
+      }
+
+      @case ('guide') {
+        @if (step(); as s) {
+          <ol class="stages">
+            @for (title of stages(); track title; let i = $index) {
+              <li [class.current]="i === s.stage" [class.past]="i < s.stage">{{ title }}</li>
+            }
+          </ol>
+          <div class="progress"><span [style.width.%]="progress()"></span></div>
+          <p class="hint">Hold the cube like the picture: front facing you, top up. Drag the picture to look around.</p>
+          <div class="guide">
+            <div class="cube" #cubeHost></div>
+            <div class="move" aria-live="polite">
+              <span class="count">Move {{ s.number }} of {{ s.stageLength }} · {{ stepIndex() + 1 }}/{{ steps().length }} overall</span>
+              <span class="token">{{ s.token }}</span>
+              <span class="phrase">{{ s.phrase }}</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-ghost" type="button" (click)="previous()" [disabled]="stepIndex() === 0"><mat-icon>skip_previous</mat-icon>Previous</button>
+            <button class="btn btn-ghost" type="button" (click)="repeat()"><mat-icon>replay</mat-icon>Repeat</button>
+            <button class="btn btn-primary" type="button" (click)="next()"><mat-icon>skip_next</mat-icon>Next</button>
+          </div>
+          <p class="hint center">Keys: → or Space next, ← previous, R repeat.{{ voiceOn() ? ' Say "next", "repeat" or "previous".' : '' }}</p>
+        }
+      }
+
+      @case ('done') {
+        <p class="instruction center done">🎉 Solved! Nice work.</p>
+        <div class="actions">
+          <button class="btn btn-primary" type="button" (click)="restart()"><mat-icon>restart_alt</mat-icon>Solve another</button>
+        </div>
+      }
+    }
+  </div>
+</section>

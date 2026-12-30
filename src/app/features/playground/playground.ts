@@ -23,6 +23,7 @@ export class Playground implements OnInit {
   private router = inject(Router);
 
   readonly projects = [
+    { emoji: '🧊', title: '4x4 Cube Solver', path: 'cube-solver', description: 'Scan a 4x4 Rubik\'s cube with your camera and hear the steps to solve it.' },
     { emoji: '🌌', title: 'Starship Tunnel 3D', path: `${GAMES}/Starship%20Tunnel%203D.html`, description: '3D neon remake of the cave shooter, with portals between missions.' },
     { emoji: '💠', title: 'Arc Reactor', path: `${GAMES}/arc-reactor/`, description: 'Animated 3D arc reactor built in the three.js editor.' },
     { emoji: '🛰️', title: 'Starship Tunnel', path: `${GAMES}/Starship%20Tunnel.html`, description: 'Retro cave shooter inspired by the Nokia 2600 classic.' },
