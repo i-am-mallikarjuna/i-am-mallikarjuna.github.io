@@ -172,13 +172,10 @@
     }
 
     .panda {
-        position: relative;
-        top: 50%;
-        left: 45%;
-        margin-top: 55%;
-        /* display: block; */
-
-
+        /* Centre the 60px-wide, ~145px-tall panda in the viewport at any screen size */
+        position: fixed;
+        top: calc(50% - 72px);
+        left: calc(50% - 30px);
     }
 
     .head {

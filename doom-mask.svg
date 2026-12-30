@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d4dade" />
+      <stop offset="1" stop-color="#626c73" />
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="50" fill="#0d3a20" />
+  <path fill="#06170c" d="M50 6C26 6 14 28 16 54c1 16 6 30 12 40h44c6-10 11-24 12-40C86 28 74 6 50 6Z" />
+  <path fill="url(#iron)" d="M30 24Q50 12 70 24L73 58Q70 74 60 86H40Q30 74 27 58Z" />
+  <path fill="none" stroke="#3f474d" stroke-width="2" d="M32 39 48 42M68 39 52 42M50 47V65" />
+  <path fill="#39ff88" d="M33 44 46 46V50L35 48ZM67 44 54 46V50L65 48Z" />
+  <path fill="#1b2125" d="M40 69h2.5v10H40zM44.5 69H47v10h-2.5zM49 69h2.5v10H49zM53.5 69H56v10h-2.5zM58 69h2.5v10H58z" />
+</svg>

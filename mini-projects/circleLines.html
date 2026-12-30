@@ -11,8 +11,19 @@
 
 </body>
 <style>
-    body{
-        padding-top: 20%;
+    body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    canvas {
+        display: block;
+        width: calc(min(100vw, 100vh) - 40px);
+        height: auto;
+        aspect-ratio: 1;
     }
 </style>
 <script>
@@ -34,12 +45,6 @@
     ctx.setTransform(1, 0, 0, 1, CSIZE, CSIZE);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-
-    onresize = () => {
-        let D = Math.min(window.innerWidth, window.innerHeight) - 40;
-        ctx.canvas.style.width = D + "px";
-        ctx.canvas.style.height = D + "px";
-    }
 
     const getRandomInt = (min, max, low) => {
         if (low) return Math.floor(Math.random() * Math.random() * (max - min)) + min;
@@ -173,8 +178,6 @@
         draw();
         requestAnimationFrame(animate);
     }
-
-    onresize();
 
     var draw = () => {
         ctx.clearRect(-CSIZE, -CSIZE, 2 * CSIZE, 2 * CSIZE);	// TODO, remove, black on shrink

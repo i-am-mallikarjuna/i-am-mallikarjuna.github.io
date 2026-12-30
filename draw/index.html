@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Doodle Guesser</title>
+  <style>
+    :root {
+      --bg: #050a07;
+      --card: #0b140e;
+      --border: #1e3a28;
+      --brand: #39e07f;
+      --accent: #c9a64a;
+      --text: #e6f2ea;
+      --muted: #8aa596;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: radial-gradient(ellipse at top, #0f2a18 0%, var(--bg) 60%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 14px 40px;
+    }
+
+    h1 {
+      margin: 4px 0 4px;
+      font-size: clamp(1.5rem, 5vw, 2.2rem);
+      color: var(--brand);
+      text-shadow: 0 0 18px rgba(57, 224, 127, 0.55);
+      text-align: center;
+    }
+
+    .hint { margin: 0 0 6px; color: var(--muted); text-align: center; font-size: 0.95rem; max-width: 560px; }
+    .status { margin: 0 0 14px; color: var(--accent); text-align: center; font-size: 0.85rem; }
+    .status:empty { margin: 0 0 8px; }
+
+    .wrap { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
+
+    .pad {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 62vh;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: inset 0 0 40px rgba(57, 224, 127, 0.06), 0 0 24px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+
+    canvas#pad { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      pointer-events: none;
+      font-size: 1.05rem;
+      transition: opacity 0.3s;
+    }
+
+    .result { min-height: 92px; text-align: center; }
+    .result .name { font-size: 1.8rem; font-weight: 700; color: var(--brand); text-shadow: 0 0 14px rgba(57, 224, 127, 0.5); }
+    .result .name.unsure { color: var(--accent); text-shadow: none; font-size: 1.3rem; }
+    .result .score { color: var(--muted); margin-top: 2px; }
+
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+    button {
+      font: inherit;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #10201a;
+      color: var(--text);
+      padding: 9px 18px;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--brand); }
+
+    .credit { margin: 18px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1.5; }
+    .credit a { color: var(--brand); }
+
+
+  </style>
+</head>
+
+<body>
+  <h1>🔮 Doodle Guesser</h1>
+  <p class="hint">Draw anything and I'll guess it.</p>
+  <p class="status" id="status" aria-live="polite">🧠 Loading…</p>
+
+  <div class="wrap">
+    <div class="pad">
+      <canvas id="pad" aria-label="Drawing area"></canvas>
+      <div class="placeholder" id="placeholder">Draw here ✍️</div>
+    </div>
+
+    <div class="result" id="result" aria-live="polite"></div>
+
+    <div class="actions">
+      <button id="undoBtn">↶ Undo</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+
+    <p class="credit">
+      Powered by <a href="https://github.com/ml5js/ml5-data-and-models" target="_blank" rel="noopener">DoodleNet</a> (ml5.js, MIT)
+      and Google's <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener">Quick, Draw!</a> data (CC BY 4.0).
+    </p>
+  </div>
+  <script>
+    (function () {
+      const P = (x, y) => ({ x, y });
+      const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+      const MODEL_DIR = '/draw/doodlenet/';
+
+
+      function bounds(pts) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        }
+        return { minX, minY, w: maxX - minX, h: maxY - minY };
+      }
+
+      const strokeLength = (s) => s.reduce((d, p, i) => (i ? d + dist(s[i - 1], p) : 0), 0);
+
+      // ---- $P point-cloud recognizer (Vatavu, Anthony & Wobbrock, 2012) ----
+      // Works with any number of strokes, drawn in any order or direction.
+      const NP = 32;
+
+      function pResample(strokes) {
+        const total = strokes.reduce((d, s) => d + strokeLength(s), 0);
+        const interval = total / (NP - 1);
+        const out = [];
+        let acc = 0;
+        for (const s of strokes) {
+          if (!s.length) continue;
+          let prev = s[0];
+          if (!out.length) out.push(prev);
+          for (let i = 1; i < s.length; i++) {
+            let cur = s[i];
+            let d = dist(prev, cur);
+            while (d > 0 && acc + d >= interval && out.length < NP) {
+              const t = (interval - acc) / d;
+              prev = P(prev.x + t * (cur.x - prev.x), prev.y + t * (cur.y - prev.y));
+              out.push(prev);
+              d = dist(prev, cur);
+              acc = 0;
+            }
+            acc += d;
+            prev = cur;
+          }
+        }
+        const last = strokes[strokes.length - 1];
+        while (out.length < NP) out.push(last[last.length - 1]);
+        return out;
+      }
+
+      function pNormalize(strokes) {
+        const pts = pResample(strokes);
+        const b = bounds(pts);
+        const size = Math.max(b.w, b.h, 1e-6);
+        let cx = 0, cy = 0;
+        const scaled = pts.map((p) => P((p.x - b.minX) / size, (p.y - b.minY) / size));
+        for (const p of scaled) { cx += p.x; cy += p.y; }
+        cx /= NP; cy /= NP;
+        return scaled.map((p) => P(p.x - cx, p.y - cy));
+      }
+
+      function cloudDistance(a, b, start) {
+        const matched = new Uint8Array(NP);
+        let sum = 0, i = start;
+        do {
+          let best = Infinity, index = -1;
+          for (let j = 0; j < NP; j++) {
+            if (matched[j]) continue;
+            const d = dist(a[i], b[j]);
+            if (d < best) { best = d; index = j; }
+          }
+          matched[index] = 1;
+          sum += (1 - ((i - start + NP) % NP) / NP) * best;
+          i = (i + 1) % NP;
+        } while (i !== start);
+        return sum;
+      }
+
+      function greedyCloudMatch(a, b) {
+        const step = Math.floor(Math.pow(NP, 0.5));
+        let min = Infinity;
+        for (let i = 0; i < NP; i += step) {
+          min = Math.min(min, cloudDistance(a, b, i), cloudDistance(b, a, i));
+        }
+        return min;
+      }
+
+      // Best (lowest) distance per label.
+      function pRecognize(strokes) {
+        const cloud = pNormalize(strokes);
+        const best = new Map();
+        for (const t of templates) {
+          const d = greedyCloudMatch(cloud, t.cloud);
+          const prev = best.get(t.label);
+          if (!prev || d < prev.d) best.set(t.label, { label: t.label, kind: t.kind, strokes: t.strokes, d });
+        }
+        return [...best.values()].sort((x, y) => x.d - y.d);
+      }
+
+      // ---- Built-in letters, numbers and shapes ----
+      // Tiny path language in a box with y pointing down:
+      //   "M x,y"  start a stroke    "L x,y"  line to
+      //   "A cx,cy,rx,ry,from,to"     elliptical arc, angles in degrees (0 = right, 90 = down)
+      //   "|"      starts a new stroke
+      function parsePath(spec) {
+        return spec.split('|').map((part) => {
+          const pts = [];
+          for (const m of part.matchAll(/([MLA])\s*([-\d.,\s]+)/g)) {
+            const n = m[2].split(',').map(Number);
+            if (m[1] === 'A') {
+              const [cx, cy, rx, ry, from, to] = n;
+              const steps = Math.max(4, Math.round(Math.abs(to - from) / 10));
+              for (let i = 0; i <= steps; i++) {
+                const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+                pts.push(P(cx + rx * Math.cos(a), cy + ry * Math.sin(a)));
+              }
+            } else {
+              pts.push(P(n[0], n[1]));
+            }
+          }
+          return pts;
+        });
+      }
+
+      const DOT = (x, y) => `M${x},${y} L${x + 0.02},${y + 0.02}`;
+      const LETTER = 'letter', NUMBER = 'number', SHAPE = 'shape';
+      const BUILT_IN = [
+        // Upper case
+        ['A', LETTER, 'M0,1 L0.4,0 L0.8,1 | M0.18,0.58 L0.62,0.58'],
+        ['B', LETTER, 'M0,0 L0,1 | M0,0 L0.35,0 A0.35,0.25,0.3,0.25,-90,90 L0,0.5 | M0,0.5 L0.38,0.5 A0.38,0.75,0.34,0.25,-90,90 L0,1'],
+        ['C', LETTER, 'A0.45,0.5,0.45,0.5,-45,-315'],
+        ['D', LETTER, 'M0,0 L0,1 | M0,0 L0.25,0 A0.25,0.5,0.5,0.5,-90,90 L0,1'],
+        ['E', LETTER, 'M0.7,0 L0,0 L0,1 L0.7,1 | M0,0.5 L0.55,0.5'],
+        ['F', LETTER, 'M0.7,0 L0,0 L0,1 | M0,0.5 L0.55,0.5'],
+        ['G', LETTER, 'A0.5,0.5,0.5,0.5,-45,-360 L0.55,0.5'],
+        ['H', LETTER, 'M0,0 L0,1 | M0.75,0 L0.75,1 | M0,0.5 L0.75,0.5'],
+        ['I', LETTER, 'M0,0 L0.5,0 | M0.25,0 L0.25,1 | M0,1 L0.5,1'],
+        ['J', LETTER, 'M0.6,0 L0.6,0.7 A0.3,0.7,0.3,0.3,0,180'],
+        ['K', LETTER, 'M0,0 L0,1 | M0.7,0 L0,0.55 L0.7,1'],
+        ['L', LETTER, 'M0,0 L0,1 L0.65,1'],
+        ['M', LETTER, 'M0,1 L0,0 L0.45,0.65 L0.9,0 L0.9,1'],
+        ['N', LETTER, 'M0,1 L0,0 L0.75,1 L0.75,0'],
+        ['O / 0', LETTER, 'A0.4,0.5,0.4,0.5,-90,270'],
+        ['P', LETTER, 'M0,1 L0,0 L0.35,0 A0.35,0.27,0.35,0.27,-90,90 L0,0.54'],
+        ['Q', LETTER, 'A0.45,0.45,0.45,0.45,-90,270 | M0.55,0.7 L0.95,1'],
+        ['R', LETTER, 'M0,1 L0,0 L0.35,0 A0.35,0.27,0.35,0.27,-90,90 L0,0.54 | M0.3,0.54 L0.75,1'],
+        ['S', LETTER, 'A0.38,0.25,0.36,0.25,-20,-270 A0.38,0.75,0.38,0.25,-90,160'],
+        ['T', LETTER, 'M0,0 L0.8,0 | M0.4,0 L0.4,1'],
+        ['U', LETTER, 'M0,0 L0,0.6 A0.38,0.6,0.38,0.4,180,0 L0.76,0'],
+        ['V', LETTER, 'M0,0 L0.4,1 L0.8,0'],
+        ['W', LETTER, 'M0,0 L0.25,1 L0.5,0.3 L0.75,1 L1,0'],
+        ['X', LETTER, 'M0,0 L0.8,1 | M0.8,0 L0,1'],
+        ['Y', LETTER, 'M0,0 L0.4,0.5 L0.8,0 | M0.4,0.5 L0.4,1'],
+        ['Z', LETTER, 'M0,0 L0.75,0 L0,1 L0.75,1'],
+        // Lower case letters that look different from their capitals
+        ['a', LETTER, 'A0.32,0.5,0.32,0.5,-30,330 | M0.64,0 L0.64,1'],
+        ['a', LETTER, 'A0.32,0.5,0.32,0.5,-90,270 L0.64,0 L0.64,1 L0.72,1'],
+        ['b', LETTER, 'M0,0 L0,1 | A0.3,0.72,0.3,0.28,180,540'],
+        ['d', LETTER, 'A0.3,0.72,0.3,0.28,0,360 | M0.6,0 L0.6,1'],
+        ['e', LETTER, 'M0,0.5 L0.7,0.5 A0.35,0.5,0.35,0.5,0,-320'],
+        ['f', LETTER, 'A0.42,0.18,0.22,0.18,-20,-180 L0.2,1 | M0,0.42 L0.5,0.42'],
+        ['g', LETTER, 'A0.3,0.28,0.3,0.28,0,360 | M0.6,0 L0.6,0.8 A0.3,0.8,0.3,0.2,0,160'],
+        ['h', LETTER, 'M0,0 L0,1 | M0,0.62 A0.3,0.62,0.3,0.22,180,360 L0.6,1'],
+        ['i', LETTER, 'M0,0.32 L0,1 | ' + DOT(0, 0.05)],
+        ['j', LETTER, 'M0.4,0.32 L0.4,0.85 A0.2,0.85,0.2,0.15,0,160 | ' + DOT(0.4, 0.05)],
+        ['l / I / 1', LETTER, 'M0,0 L0,1'],
+        ['m', LETTER, 'M0,0 L0,0.7 | M0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7 | M0.6,0.22 A0.9,0.22,0.3,0.22,180,360 L1.2,0.7'],
+        ['m', LETTER, 'M0,0.7 L0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7 L0.6,0.22 A0.9,0.22,0.3,0.22,180,360 L1.2,0.7'],
+        ['m', LETTER, 'M0,0 L0,0.7 | M0,0.2 A0.2,0.2,0.2,0.2,180,360 L0.4,0.7 | M0.4,0.2 A0.6,0.2,0.2,0.2,180,360 L0.8,0.7'],
+        ['m', LETTER, 'M0,0.7 L0,0.2 A0.2,0.2,0.2,0.2,180,360 L0.4,0.7 L0.4,0.2 A0.6,0.2,0.2,0.2,180,360 L0.8,0.7'],
+        ['n', LETTER, 'M0,0 L0,0.7 | M0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7'],
+        ['n', LETTER, 'M0,0.7 L0,0.22 A0.3,0.22,0.3,0.22,180,360 L0.6,0.7'],
+        ['q', LETTER, 'A0.3,0.28,0.3,0.28,0,360 | M0.6,0 L0.6,1'],
+        ['r', LETTER, 'M0,0 L0,0.7 | M0,0.28 A0.28,0.28,0.28,0.22,180,320'],
+        ['t', LETTER, 'M0.25,0 L0.25,0.85 A0.45,0.85,0.2,0.15,180,45 | M0,0.3 L0.55,0.3'],
+        ['u', LETTER, 'M0,0 L0,0.45 A0.3,0.45,0.3,0.25,180,0 | M0.6,0 L0.6,0.7'],
+        ['y', LETTER, 'M0,0 L0.35,0.55 | M0.7,0 L0.2,1'],
+        ['y', LETTER, 'M0,0 L0,0.3 A0.3,0.3,0.3,0.22,180,0 | M0.6,0 L0.6,0.8 A0.3,0.8,0.3,0.2,0,160'],
+        // Numbers
+        ['1', NUMBER, 'M0.05,0.22 L0.35,0 L0.35,1'],
+        ['1', NUMBER, 'M0.05,0.22 L0.35,0 L0.35,1 | M0.05,1 L0.65,1'],
+        ['2', NUMBER, 'A0.35,0.3,0.35,0.3,200,400 L0,1 L0.75,1'],
+        ['3', NUMBER, 'A0.35,0.25,0.35,0.25,200,450 | A0.35,0.75,0.38,0.25,270,520'],
+        ['3', NUMBER, 'A0.35,0.25,0.35,0.25,200,450 A0.35,0.75,0.38,0.25,270,520'],
+        ['4', NUMBER, 'M0.55,1 L0.55,0 L0,0.65 L0.8,0.65'],
+        ['4', NUMBER, 'M0,0 L0,0.6 L0.75,0.6 | M0.55,0 L0.55,1'],
+        ['5', NUMBER, 'M0.7,0 L0.1,0 L0.05,0.45 A0.36,0.68,0.36,0.32,215,520'],
+        ['6', NUMBER, 'A0.42,0.6,0.42,0.6,-60,-180 A0.4,0.72,0.4,0.28,180,540'],
+        ['7', NUMBER, 'M0,0 L0.75,0 L0.25,1'],
+        ['8', NUMBER, 'A0.35,0.25,0.3,0.25,0,360 | A0.35,0.72,0.35,0.28,0,360'],
+        ['9', NUMBER, 'A0.35,0.28,0.35,0.28,0,360 | M0.7,0.28 L0.62,1'],
+        // Shapes the drawing model doesn't know
+        ['Heart ❤️', SHAPE, 'M0.5,0.3 A0.27,0.27,0.24,0.24,0,-200 L0.5,1 | M0.5,0.3 A0.73,0.27,0.24,0.24,180,380 L0.5,1'],
+        ['Check ✓', SHAPE, 'M0,0.55 L0.35,1 L1,0'],
+        ['Infinity ∞', SHAPE, 'A0.25,0.25,0.25,0.25,0,360 | A0.75,0.25,0.25,0.25,180,540'],
+      ];
+
+      // ---- Templates ----
+      let templates = [];
+
+      function buildTemplates() {
+        templates = BUILT_IN.map(([label, kind, spec]) => {
+          const strokes = parsePath(spec);
+          return { label, kind, strokes: strokes.length, cloud: pNormalize(strokes) };
+        });
+      }
+
+      // ---- DoodleNet: 345 Quick, Draw! categories, run in plain JS (no TensorFlow download) ----
+      let net = null;
+      let labels = [];
+
+      async function loadModel() {
+        const [json, buf, names] = await Promise.all([
+          fetch(MODEL_DIR + 'model.json').then((r) => (r.ok ? r.json() : Promise.reject())),
+          fetch(MODEL_DIR + 'group1-shard1of1.bin').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())),
+          fetch(MODEL_DIR + 'class_names.txt').then((r) => (r.ok ? r.text() : Promise.reject())),
+        ]);
+        const w = {};
+        let offset = 0;
+        for (const spec of json.weightsManifest[0].weights) {
+          const n = spec.shape.reduce((a, b) => a * b, 1);
+          w[spec.name] = new Float32Array(buf, offset, n);
+          offset += n * 4;
+        }
+        labels = names.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (labels.length !== 345 || offset !== buf.byteLength) throw new Error('Unexpected model files');
+        net = w;
+      }
+
+      // 3x3 "same" convolution + ReLU, channels last (Keras layout).
+      function conv(input, h, w, cin, k, b, cout) {
+        const out = new Float32Array(h * w * cout);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * cout;
+          for (let c = 0; c < cout; c++) out[o + c] = b[c];
+          for (let ky = 0; ky < 3; ky++) {
+            const iy = y + ky - 1;
+            if (iy < 0 || iy >= h) continue;
+            for (let kx = 0; kx < 3; kx++) {
+              const ix = x + kx - 1;
+              if (ix < 0 || ix >= w) continue;
+              const i = (iy * w + ix) * cin, kb = (ky * 3 + kx) * cin * cout;
+              for (let ci = 0; ci < cin; ci++) {
+                const v = input[i + ci];
+                if (v === 0) continue;
+                const kr = kb + ci * cout;
+                for (let c = 0; c < cout; c++) out[o + c] += v * k[kr + c];
+              }
+            }
+          }
+          for (let c = 0; c < cout; c++) if (out[o + c] < 0) out[o + c] = 0;
+        }
+        return out;
+      }
+
+      function maxPool(input, h, w, c) {
+        const oh = h >> 1, ow = w >> 1, out = new Float32Array(oh * ow * c);
+        for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) for (let ch = 0; ch < c; ch++) {
+          const at = (yy, xx) => input[(yy * w + xx) * c + ch];
+          out[(y * ow + x) * c + ch] = Math.max(at(2 * y, 2 * x), at(2 * y, 2 * x + 1), at(2 * y + 1, 2 * x), at(2 * y + 1, 2 * x + 1));
+        }
+        return out;
+      }
+
+      function dense(input, k, b, nout) {
+        const out = Float32Array.from(b);
+        for (let i = 0; i < input.length; i++) {
+          const v = input[i];
+          if (v === 0) continue;
+          const r = i * nout;
+          for (let o = 0; o < nout; o++) out[o] += v * k[r + o];
+        }
+        return out;
+      }
+
+      function predict(img) {
+        const w = net;
+        let t = conv(img, 28, 28, 1, w['conv2d/kernel'], w['conv2d/bias'], 16);
+        t = maxPool(conv(t, 28, 28, 16, w['conv2d_1/kernel'], w['conv2d_1/bias'], 16), 28, 28, 16);
+        t = conv(t, 14, 14, 16, w['conv2d_2/kernel'], w['conv2d_2/bias'], 32);
+        t = maxPool(conv(t, 14, 14, 32, w['conv2d_3/kernel'], w['conv2d_3/bias'], 32), 14, 14, 32);
+        t = conv(t, 7, 7, 32, w['conv2d_4/kernel'], w['conv2d_4/bias'], 64);
+        t = maxPool(conv(t, 7, 7, 64, w['conv2d_5/kernel'], w['conv2d_5/bias'], 64), 7, 7, 64);
+        t = dense(t, w['dense/kernel'], w['dense/bias'], 512).map(Math.tanh);
+        const z = dense(t, w['dense_1/kernel'], w['dense_1/bias'], 345);
+        const max = Math.max(...z);
+        let sum = 0;
+        for (let i = 0; i < z.length; i++) { z[i] = Math.exp(z[i] - max); sum += z[i]; }
+        return z.map((v) => v / sum);
+      }
+
+      // Renders strokes the way Quick, Draw! bitmaps were made: centred, longest side 256,
+      // 24 units of padding, 16-unit wide white lines on black, then shrunk to 28x28.
+      const RASTER = 112;
+      const raster = document.createElement('canvas');
+      raster.width = raster.height = RASTER;
+      const rctx = raster.getContext('2d', { willReadFrequently: true });
+
+      function rasterize(strokes) {
+        const b = bounds(strokes.flat());
+        const scale = 256 / Math.max(b.w, b.h, 1);
+        const ox = (256 - b.w * scale) / 2, oy = (256 - b.h * scale) / 2;
+        const k = RASTER / 304;
+        rctx.setTransform(1, 0, 0, 1, 0, 0);
+        rctx.fillStyle = '#000';
+        rctx.fillRect(0, 0, RASTER, RASTER);
+        rctx.setTransform(k, 0, 0, k, 24 * k, 24 * k);
+        rctx.strokeStyle = rctx.fillStyle = '#fff';
+        rctx.lineWidth = 16;
+        rctx.lineCap = rctx.lineJoin = 'round';
+        for (const s of strokes) {
+          const pts = s.map((p) => P(ox + (p.x - b.minX) * scale, oy + (p.y - b.minY) * scale));
+          rctx.beginPath();
+          if (pts.length === 1) {
+            rctx.arc(pts[0].x, pts[0].y, 8, 0, Math.PI * 2);
+            rctx.fill();
+            continue;
+          }
+          pts.forEach((p, i) => (i ? rctx.lineTo(p.x, p.y) : rctx.moveTo(p.x, p.y)));
+          rctx.stroke();
+        }
+        const data = rctx.getImageData(0, 0, RASTER, RASTER).data;
+        const f = RASTER / 28, img = new Float32Array(784);
+        for (let y = 0; y < RASTER; y++) for (let x = 0; x < RASTER; x++) {
+          img[Math.floor(y / f) * 28 + Math.floor(x / f)] += data[(y * RASTER + x) * 4] / 255 / (f * f);
+        }
+        return img;
+      }
+
+      const EMOJI = {
+        airplane: '✈️', apple: '🍎', banana: '🍌', bicycle: '🚲', bird: '🐦', book: '📖', bus: '🚌',
+        butterfly: '🦋', cake: '🎂', car: '🚗', cat: '🐱', clock: '🕒', cloud: '☁️', cup: '☕', dog: '🐶',
+        duck: '🦆', 'eye': '👁️', fish: '🐟', flower: '🌸', guitar: '🎸', hat: '🎩', house: '🏠', key: '🔑',
+        leaf: '🍃', lightning: '⚡', 'light bulb': '💡', moon: '🌙', mountain: '⛰️', mushroom: '🍄',
+        pizza: '🍕', rainbow: '🌈', snake: '🐍', snowman: '⛄', 'smiley face': '🙂', star: '⭐', sun: '☀️',
+        tree: '🌳', umbrella: '☂️', 'ice cream': '🍦', bee: '🐝', spider: '🕷️', rabbit: '🐰', crown: '👑',
+        diamond: '💎', envelope: '✉️', bowtie: '🎀', 'birthday cake': '🎂', anchor: '⚓', 'hot air balloon': '🎈',
+      };
+
+      function drawingLabel(raw) {
+        const name = raw.replace(/_/g, ' ');
+        const nice = name.charAt(0).toUpperCase() + name.slice(1);
+        return EMOJI[name] ? nice + ' ' + EMOJI[name] : nice;
+      }
+
+      // ---- Putting both recognizers together ----
+      // Tuned on synthetic wobbly samples. The drawing model is often very sure about letters
+      // (T looks like a "nail", 8 like a "snowman"), so a close letter match turns its vote down.
+      const P_MID = 1.05, P_SLOPE = 0.15, EXTRA_STROKE_PENALTY = 0.4, LETTER_DAMPING = 0.95;
+
+      function recognize(strokes) {
+        const guesses = new Map();
+        const add = (label, conf) => { if (!(guesses.get(label) >= conf)) guesses.set(label, conf); };
+        let letterTop = 0;
+        for (const r of pRecognize(strokes).slice(0, 4)) {
+          let conf = 1 / (1 + Math.exp((r.d - P_MID) / P_SLOPE));
+          // A drawing with many more strokes than the template (a sun's rays, a face's eyes) is something else.
+          const extra = strokes.length - (r.strokes + 1);
+          if (extra > 0) conf *= Math.pow(EXTRA_STROKE_PENALTY, extra);
+          letterTop = Math.max(letterTop, conf);
+          add((r.kind === LETTER ? 'Letter ' : r.kind === NUMBER ? 'Number ' : '') + r.label, conf);
+        }
+        if (net) {
+          const probs = predict(rasterize(strokes));
+          const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]).slice(0, 4);
+          for (const i of order) add(drawingLabel(labels[i]), probs[i] * (1 - LETTER_DAMPING * letterTop));
+        }
+        return [...guesses].map(([label, conf]) => ({ label, conf })).sort((a, b) => b.conf - a.conf);
+      }
+
+      // ---- Drawing pad ----
+      const canvas = document.getElementById('pad');
+      const ctx = canvas.getContext('2d');
+      const placeholder = document.getElementById('placeholder');
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('status');
+
+      const MIN_CONF = 0.4;
+      let strokes = [];
+      let drawing = false;
+      let timer = 0;
+
+      function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        const r = canvas.getBoundingClientRect();
+        canvas.width = Math.round(r.width * dpr);
+        canvas.height = Math.round(r.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        redraw();
+      }
+
+      function redraw() {
+        const r = canvas.getBoundingClientRect();
+        ctx.clearRect(0, 0, r.width, r.height);
+        ctx.lineCap = ctx.lineJoin = 'round';
+        ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = '#39e07f';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 5;
+        for (const s of strokes) {
+          ctx.beginPath();
+          if (s.length === 1) {
+            ctx.arc(s[0].x, s[0].y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+          s.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        placeholder.style.opacity = strokes.length ? '0' : '1';
+      }
+
+      function pointOf(e) {
+        const r = canvas.getBoundingClientRect();
+        return P(e.clientX - r.left, e.clientY - r.top);
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        clearTimeout(timer);
+        drawing = true;
+        strokes.push([pointOf(e)]);
+        redraw();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drawing) return;
+        const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        const s = strokes[strokes.length - 1];
+        for (const ev of events.length ? events : [e]) s.push(pointOf(ev));
+        redraw();
+      });
+
+      const endStroke = () => {
+        if (!drawing) return;
+        drawing = false;
+        // Wait a moment in case another stroke follows (e.g. the dot on an "i" or a roof on a house).
+        timer = setTimeout(update, 450);
+      };
+
+      canvas.addEventListener('pointerup', endStroke);
+      canvas.addEventListener('pointercancel', endStroke);
+
+      function drawingSize() {
+        const b = bounds(strokes.flat());
+        return Math.max(b.w, b.h);
+      }
+
+      function update() {
+        if (!strokes.length) { resultEl.textContent = ''; return; }
+        if (drawingSize() < 20) { showMessage('Too small — draw a bit bigger.'); return; }
+        showResult(recognize(strokes));
+      }
+
+      function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function showMessage(text) {
+        resultEl.replaceChildren(el('div', 'score', text));
+      }
+
+      const pct = (c) => Math.round(c * 100) + '%';
+
+      function showResult(guesses) {
+        const top = guesses[0];
+        resultEl.replaceChildren();
+        if (!top) return;
+        const sure = top.conf >= MIN_CONF;
+        resultEl.append(
+          el('div', sure ? 'name' : 'name unsure', sure ? top.label : 'Hmm… ' + top.label + '?'),
+          el('div', 'score', pct(top.conf) + ' sure'),
+        );
+      }
+
+      function clearPad() {
+        clearTimeout(timer);
+        strokes = [];
+        resultEl.textContent = '';
+        redraw();
+      }
+
+      document.getElementById('clearBtn').addEventListener('click', clearPad);
+      document.getElementById('undoBtn').addEventListener('click', () => {
+        clearTimeout(timer);
+        strokes.pop();
+        redraw();
+        update();
+      });
+
+      window.addEventListener('resize', resize);
+      buildTemplates();
+      resize();
+
+      loadModel().then(() => {
+        statusEl.textContent = '';
+        if (strokes.length) update();
+      }).catch(() => {
+        statusEl.textContent = '⚠️ Couldn’t load the drawing model. Letters and numbers still work.';
+      });
+    })();
+  </script>
+</body>
+
+</html>
