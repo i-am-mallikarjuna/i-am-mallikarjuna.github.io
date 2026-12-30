@@ -45,6 +45,15 @@ const DEFAULT_SCHEME = [0, 2, 5, 1, 3, 4];
 
 const SAMPLE_SIZE = 160;
 
+// Auto play: how long each turn takes and how long to wait after the spoken step before the next move.
+export const PACES = {
+  slow: { label: 'Slow', turnMs: 1600, pauseMs: 4000 },
+  normal: { label: 'Normal', turnMs: 1100, pauseMs: 2500 },
+  fast: { label: 'Fast', turnMs: 700, pauseMs: 1200 },
+} as const;
+export type Pace = keyof typeof PACES;
+const MANUAL_TURN_MS = 450;
+
 @Component({
   selector: 'app-cube-solver',
   standalone: true,
@@ -89,6 +98,12 @@ export class CubeSolver implements OnDestroy {
   private states: Uint8Array[] = [];
   private view?: CubeView;
   private readonly cubeHost = viewChild<ElementRef<HTMLElement>>('cubeHost');
+
+  // ---- Auto play ----
+  readonly paces = Object.entries(PACES).map(([id, p]) => ({ id: id as Pace, label: p.label }));
+  readonly autoPlay = signal(false);
+  readonly pace = signal<Pace>('normal');
+  private autoTimer?: ReturnType<typeof setTimeout>;
 
   // ---- Sound and voice ----
   private speaker = new Speaker();
@@ -148,6 +163,7 @@ export class CubeSolver implements OnDestroy {
 
   restart() {
     this.stopCamera();
+    this.stopAuto();
     this.speaker.stop();
     this.error.set('');
     this.phase.set('intro');
@@ -320,6 +336,7 @@ export class CubeSolver implements OnDestroy {
   next() {
     if (this.phase() !== 'guide') return;
     if (this.stepIndex() === this.steps().length - 1) {
+      this.stopAuto();
       this.phase.set('done');
       this.say('Done! Your cube is solved. Well done!');
       return;
@@ -349,7 +366,49 @@ export class CubeSolver implements OnDestroy {
   private animateStep() {
     const step = this.step();
     const i = this.stepIndex();
-    if (step && this.phase() === 'guide') this.view?.play(this.states[i], step.token, this.states[i + 1]);
+    if (!step || this.phase() !== 'guide' || !this.view) return;
+    clearTimeout(this.autoTimer);
+    const turnMs = this.autoPlay() ? PACES[this.pace()].turnMs : MANUAL_TURN_MS;
+    this.view.play(this.states[i], step.token, this.states[i + 1], turnMs, () => this.scheduleNext(i));
+  }
+
+  // ---- Auto play ----
+
+  toggleAuto() {
+    if (this.autoPlay()) {
+      this.stopAuto();
+      this.say('Paused.');
+      return;
+    }
+    this.autoPlay.set(true);
+    this.showStep();
+  }
+
+  setPace(pace: Pace) {
+    this.pace.set(pace);
+  }
+
+  private stopAuto() {
+    this.autoPlay.set(false);
+    clearTimeout(this.autoTimer);
+  }
+
+  // After a move has played, wait for the spoken step to finish and a short pause, then go on.
+  private scheduleNext(index: number) {
+    clearTimeout(this.autoTimer);
+    if (!this.autoPlay()) return;
+    const waitForSpeech = () => {
+      if (!this.autoPlay() || this.stepIndex() !== index || this.phase() !== 'guide') return;
+      if (this.speaker.speaking) {
+        this.autoTimer = setTimeout(waitForSpeech, 200);
+        return;
+      }
+      this.autoTimer = setTimeout(() => {
+        if (this.autoPlay() && this.stepIndex() === index) this.next();
+      }, PACES[this.pace()].pauseMs);
+    };
+    // Gives the speech a moment to start before checking whether it has finished.
+    this.autoTimer = setTimeout(waitForSpeech, 300);
   }
 
   onKey(event: KeyboardEvent) {
@@ -359,6 +418,7 @@ export class CubeSolver implements OnDestroy {
       ' ': () => this.next(),
       ArrowLeft: () => this.previous(),
       r: () => this.repeat(),
+      a: () => this.toggleAuto(),
     };
     const action = actions[event.key];
     if (action) {
@@ -394,10 +454,13 @@ export class CubeSolver implements OnDestroy {
   private onVoice(command: VoiceCommand) {
     if (command === 'next') this.next();
     else if (command === 'previous') this.previous();
+    else if (command === 'pause') this.autoPlay() && this.toggleAuto();
+    else if (command === 'play') !this.autoPlay() && this.toggleAuto();
     else this.repeat();
   }
 
   ngOnDestroy() {
+    clearTimeout(this.autoTimer);
     this.stopCamera();
     this.speaker.stop();
     this.voice.stop();

@@ -49,9 +49,11 @@ export class Speaker {
   }
 }
 
-export type VoiceCommand = 'next' | 'repeat' | 'previous';
+export type VoiceCommand = 'next' | 'repeat' | 'previous' | 'pause' | 'play';
 
 const COMMANDS: [RegExp, VoiceCommand][] = [
+  [/\b(pause|stop|wait|hold on)\b/, 'pause'],
+  [/\b(play|resume|auto|continue)\b/, 'play'],
   [/\b(previous|go back|undo)\b/, 'previous'],
   [/\b(repeat|again|say that again)\b/, 'repeat'],
   [/\b(next|done|okay|ok|go)\b/, 'next'],

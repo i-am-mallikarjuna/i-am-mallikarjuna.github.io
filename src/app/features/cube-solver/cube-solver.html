@@ -122,7 +122,19 @@
             <button class="btn btn-ghost" type="button" (click)="repeat()"><mat-icon>replay</mat-icon>Repeat</button>
             <button class="btn btn-primary" type="button" (click)="next()"><mat-icon>skip_next</mat-icon>Next</button>
           </div>
-          <p class="hint center">Keys: → or Space next, ← previous, R repeat.{{ voiceOn() ? ' Say "next", "repeat" or "previous".' : '' }}</p>
+          <div class="actions auto">
+            <button class="btn btn-ghost" type="button" (click)="toggleAuto()" [attr.aria-pressed]="autoPlay()">
+              <mat-icon>{{ autoPlay() ? 'pause' : 'play_arrow' }}</mat-icon>{{ autoPlay() ? 'Pause' : 'Auto play' }}
+            </button>
+            <div class="pace" role="group" aria-label="Auto play speed">
+              @for (p of paces; track p.id) {
+                <button type="button" [class.active]="pace() === p.id" [attr.aria-pressed]="pace() === p.id" (click)="setPace(p.id)">{{ p.label }}</button>
+              }
+            </div>
+          </div>
+          <p class="hint center">
+            Keys: → or Space next, ← previous, R repeat, A auto play.{{ voiceOn() ? ' Say "next", "repeat", "previous", "play" or "pause".' : '' }}
+          </p>
         }
       }
 

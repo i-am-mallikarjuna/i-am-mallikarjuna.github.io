@@ -21,7 +21,16 @@ export class CubeView {
   private pivot = new THREE.Group();
   private pieces: Piece[] = [];
   private stickers: THREE.MeshBasicMaterial[] = [];
-  private turn?: { axis: THREE.Vector3; angle: number; start: number; moving: Piece[]; after: ArrayLike<number>; ending: boolean };
+  private turn?: {
+    axis: THREE.Vector3;
+    angle: number;
+    start: number;
+    duration: number;
+    moving: Piece[];
+    after: ArrayLike<number>;
+    ending: boolean;
+    onDone?: () => void;
+  };
   private frame = 0;
   private resize: ResizeObserver;
 
@@ -75,32 +84,38 @@ export class CubeView {
     this.stickers.forEach((material, i) => material.color.set(state[i] >= 0 ? PALETTE[state[i]].hex : '#555555'));
   }
 
-  // Animates one move, then shows the cube as it is after the move.
-  play(before: ArrayLike<number>, token: string, after: ArrayLike<number>) {
+  // Animates one move, then shows the cube as it is after the move. A half turn takes about 1.4 times as long.
+  // onDone runs once the turn has settled, unless another move or state replaces it first.
+  play(before: ArrayLike<number>, token: string, after: ArrayLike<number>, turnMs = TURN_MS, onDone?: () => void) {
     this.setState(before);
     const move = parseMove(token);
     const normal = FACE_NORMALS[move.face];
     const moving = this.pieces.filter((p) => move.depths.includes(p.pos[0] * normal[0] + p.pos[1] * normal[1] + p.pos[2] * normal[2]));
     moving.forEach((p) => this.pivot.attach(p.object));
     const angle = -(Math.PI / 2) * (move.amount === 3 ? -1 : move.amount);
-    this.turn = { axis: new THREE.Vector3(...normal), angle, start: performance.now(), moving, after, ending: false };
+    const duration = turnMs * Math.abs(angle / (Math.PI / 2)) ** 0.5;
+    this.turn = { axis: new THREE.Vector3(...normal), angle, start: performance.now(), duration, moving, after, ending: false, onDone };
   }
 
   private finishTurn(showAfter: boolean) {
     if (!this.turn) return;
-    const { moving, after } = this.turn;
+    const { moving, after, onDone } = this.turn;
     this.turn = undefined;
     this.pivot.quaternion.identity();
     this.pivot.updateMatrixWorld();
     moving.forEach((p) => this.root.attach(p.object));
-    if (showAfter) this.setState(after);
+    if (showAfter) {
+      this.setState(after);
+      onDone?.();
+    }
   }
 
   private loop = () => {
     this.frame = requestAnimationFrame(this.loop);
     if (this.turn) {
-      const t = Math.min(1, (performance.now() - this.turn.start) / (TURN_MS * Math.abs(this.turn.angle / (Math.PI / 2)) ** 0.5));
-      const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const t = Math.min(1, (performance.now() - this.turn.start) / this.turn.duration);
+      // Starts and stops gently, so the eye can follow the layer.
+      const eased = (1 - Math.cos(Math.PI * t)) / 2;
       this.pivot.quaternion.setFromAxisAngle(this.turn.axis, this.turn.angle * eased);
       if (t === 1 && !this.turn.ending) {
         const turn = this.turn;
