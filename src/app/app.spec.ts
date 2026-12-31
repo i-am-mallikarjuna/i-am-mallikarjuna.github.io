@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Component } from '@angular/core';
-import { App } from './app';
+import { App, isLocalHost } from './app';
 
 @Component({ template: '' })
 class Blank {}
@@ -26,6 +26,16 @@ describe('App', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.restoreAllMocks();
     localStorage.removeItem('no_tracking');
+  });
+
+  it('does not log visits while running locally', () => {
+    expect(location.hostname).toBe('localhost');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    TestBed.createComponent(App).componentInstance.logVisitorData();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(isLocalHost('127.0.0.1')).toBe(true);
+    expect(isLocalHost('i-am-mallikarjuna.github.io')).toBe(false);
   });
 
   it('should create the app', () => {

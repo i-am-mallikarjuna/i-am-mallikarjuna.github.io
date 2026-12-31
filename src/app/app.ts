@@ -6,6 +6,9 @@ import { Footer } from './shared/footer/footer';
 import { Scene3d } from './shared/scene-3d/scene-3d';
 import { isTrackingDisabled } from './core/services/auth';
 
+// Visits while developing on this machine aren't logged.
+export const isLocalHost = (hostname: string) => ['localhost', '127.0.0.1', '[::1]', '::1', ''].includes(hostname);
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -64,7 +67,7 @@ export class App implements OnInit {
   }
 
   logVisitorData() {
-    if (isTrackingDisabled()) return;
+    if (isTrackingDisabled() || isLocalHost(location.hostname)) return;
     const sendToSheet = (locationData: any) => {
       const googleScriptUrl = 'https://script.google.com/macros/s/AKfycbzKpuTnVT1O0pb6gz2wiXdVuhvBO-GvhlwG2Kh2EAc5qrSA4G3Ue1MHxnGMoalUuFqNhg/exec';
       const payload = {
