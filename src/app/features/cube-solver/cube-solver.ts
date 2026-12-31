@@ -3,6 +3,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { applyMoves } from './cube4';
 import { CubeView } from './cube-view';
 import { Lab, PALETTE, classifyStickers, guessColor, sampleGrid } from './color-detect';
+import { SideWatcher } from './auto-capture';
 import { Speaker, VoiceCommand, VoiceCommands, describeMove } from './speech';
 import type { SolveResult } from './solver4';
 
@@ -77,6 +78,11 @@ export class CubeSolver implements OnDestroy {
   readonly live = signal<number[]>([]);
   readonly mirrored = signal(false);
   readonly guideWidth = signal(60);
+  // Captures a side by itself once it is held steady in the grid.
+  readonly autoCapture = signal(true);
+  readonly holdProgress = signal(0);
+  readonly justCaptured = signal(false);
+  private watcher = new SideWatcher();
   private scans: Lab[][] = [];
   private stream?: MediaStream;
   private sampler?: ReturnType<typeof setInterval>;
@@ -149,6 +155,7 @@ export class CubeSolver implements OnDestroy {
   startScan() {
     this.error.set('');
     this.scans = [];
+    this.watcher.clear();
     this.scanIndex.set(0);
     this.phase.set('scan');
     this.say(SCAN_STEPS[0].text);
@@ -193,7 +200,7 @@ export class CubeSolver implements OnDestroy {
     this.mirrored.set(this.stream.getVideoTracks()[0]?.getSettings().facingMode !== 'environment');
     video.srcObject = this.stream;
     await video.play().catch(() => {});
-    this.sampler = setInterval(() => this.sampleLive(), 250);
+    this.sampler = setInterval(() => this.sampleLive(), 200);
   }
 
   private stopCamera() {
@@ -202,6 +209,7 @@ export class CubeSolver implements OnDestroy {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = undefined;
     this.live.set([]);
+    this.holdProgress.set(0);
   }
 
   private grab(): Lab[] | undefined {
@@ -217,7 +225,17 @@ export class CubeSolver implements OnDestroy {
 
   private sampleLive() {
     const labs = this.grab();
-    if (labs) this.live.set(labs.map(guessColor));
+    if (!labs) return;
+    this.live.set(labs.map(guessColor));
+    const progress = this.watcher.feed(labs);
+    this.holdProgress.set(this.autoCapture() ? progress : 0);
+    if (this.autoCapture() && progress === 1 && this.phase() === 'scan') this.capture(labs);
+  }
+
+  toggleAutoCapture() {
+    this.autoCapture.update((on) => !on);
+    this.watcher.reset();
+    this.holdProgress.set(0);
   }
 
   // Live dots in the order they appear on screen.
@@ -228,10 +246,15 @@ export class CubeSolver implements OnDestroy {
     return color === undefined ? 'transparent' : PALETTE[color].hex;
   }
 
-  capture() {
-    const labs = this.grab();
+  capture(sampled?: Lab[]) {
+    const labs = sampled ?? this.grab();
     if (!labs) return;
     this.scans[this.scanIndex()] = labs;
+    this.watcher.reset(labs);
+    this.holdProgress.set(0);
+    this.justCaptured.set(true);
+    setTimeout(() => this.justCaptured.set(false), 600);
+    navigator.vibrate?.(80);
     if (this.scanIndex() < SCAN_STEPS.length - 1) {
       this.scanIndex.update((i) => i + 1);
       this.say(this.scanStep().text);
@@ -247,6 +270,7 @@ export class CubeSolver implements OnDestroy {
 
   retakePrevious() {
     if (this.scanIndex() === 0) return;
+    this.watcher.reset();
     this.scanIndex.update((i) => i - 1);
     this.say(this.scanStep().text);
   }

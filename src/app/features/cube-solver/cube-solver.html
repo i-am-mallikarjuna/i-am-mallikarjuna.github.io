@@ -29,7 +29,7 @@
     @switch (phase()) {
       @case ('intro') {
         <ol class="how">
-          <li>Show each of the 6 sides to the camera. The app tells you how to turn the cube.</li>
+          <li>Show each of the 6 sides to the camera and hold still. Each side is captured by itself, and the app tells you how to turn the cube.</li>
           <li>Check the colours and tap any sticker that came out wrong.</li>
           <li>Follow the moves. Each one is spoken and shown on a 3D cube. Say or press <b>Next</b> when done.</li>
         </ol>
@@ -44,18 +44,29 @@
         <p class="instruction">
           <b>Side {{ scanIndex() + 1 }} of 6 ({{ faceLabels[scanStep().face] }}):</b> {{ scanStep().text }}
         </p>
-        <div class="camera">
+        <div class="camera" [class.flash]="justCaptured()">
           <video #video playsinline muted [class.mirrored]="mirrored()"></video>
-          <div class="grid-guide" [style.width.%]="guideWidth()">
+          <div class="grid-guide" [style.width.%]="guideWidth()" [class.holding]="holdProgress() > 0">
             @for (cell of cells; track cell) {
               <span><i [style.background]="liveAt(cell)"></i></span>
             }
           </div>
+          @if (autoCapture()) {
+            <div class="hold" aria-hidden="true"><span [style.width.%]="holdProgress() * 100"></span></div>
+          }
         </div>
+        @if (autoCapture()) {
+          <p class="hint center" aria-live="polite">
+            {{ holdProgress() > 0 ? 'Hold still…' : 'Fill the grid with the side and hold still. It captures by itself.' }}
+          </p>
+        }
         <div class="actions">
           <button class="btn btn-ghost" type="button" (click)="enterByHand()"><mat-icon>edit</mat-icon>Type colours in</button>
           <button class="btn btn-ghost" type="button" (click)="retakePrevious()" [disabled]="scanIndex() === 0">
             <mat-icon>undo</mat-icon>Retake previous
+          </button>
+          <button class="btn btn-ghost" type="button" (click)="toggleAutoCapture()" [attr.aria-pressed]="autoCapture()">
+            <mat-icon>{{ autoCapture() ? 'motion_photos_auto' : 'motion_photos_off' }}</mat-icon>Auto capture {{ autoCapture() ? 'on' : 'off' }}
           </button>
           <button class="btn btn-primary" type="button" (click)="capture()"><mat-icon>camera</mat-icon>Capture</button>
         </div>

@@ -49,6 +49,11 @@ function nearest(lab: Lab, centres: Lab[]) {
 
 export const guessColor = (lab: Lab) => nearest(lab, PROTOTYPES);
 
+export const labDistance = distance;
+
+// How far a reading is from the closest cube colour.
+export const paletteDistance = (lab: Lab) => Math.min(...PROTOTYPES.map((p) => distance(lab, p)));
+
 // Samples a 4x4 grid from the middle of each cell of a square image, using the median to ignore glare.
 export function sampleGrid(image: ImageData): Lab[] {
   const cell = image.width / 4;
