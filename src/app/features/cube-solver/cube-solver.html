@@ -29,7 +29,7 @@
     @switch (phase()) {
       @case ('intro') {
         <ol class="how">
-          <li>Show each of the 6 sides to the camera and hold still. Each side is captured by itself, and the app tells you how to turn the cube.</li>
+          <li>Show each of the 6 sides to the camera and hold still. Turn the cube any way you like: the app follows the turns, works out which side is showing and captures it by itself.</li>
           <li>Check the colours and tap any sticker that came out wrong.</li>
           <li>Follow the moves. Each one is spoken and shown on a 3D cube. Say or press <b>Next</b> when done.</li>
         </ol>
@@ -41,8 +41,8 @@
       }
 
       @case ('scan') {
-        <p class="instruction">
-          <b>Side {{ scanIndex() + 1 }} of 6 ({{ faceLabels[scanStep().face] }}):</b> {{ scanStep().text }}
+        <p class="instruction" aria-live="polite">
+          <b>Side {{ captured().length + 1 }} of 6:</b> {{ scanText() }}
         </p>
         <div class="camera" [class.flash]="justCaptured()">
           <video #video playsinline muted [class.mirrored]="mirrored()"></video>
@@ -51,18 +51,41 @@
               <span><i [style.background]="liveAt(cell)"></i></span>
             }
           </div>
+          @if (canFlip()) {
+            <button class="flip" type="button" (click)="flipCamera()" aria-label="Flip camera" title="Flip camera">
+              <mat-icon>flip_camera_android</mat-icon>
+            </button>
+          }
           @if (autoCapture()) {
             <div class="hold" aria-hidden="true"><span [style.width.%]="holdProgress() * 100"></span></div>
           }
         </div>
-        @if (autoCapture()) {
+        @if (captured().length) {
+          <div class="sides" role="group" aria-label="Which side is facing the camera">
+            @for (label of faceLabels; track label; let f = $index) {
+              <button
+                type="button"
+                [class.captured]="isCaptured(f)"
+                [class.facing]="facing() === f"
+                [attr.aria-pressed]="facing() === f"
+                (click)="setFacing(f)">
+                @if (isCaptured(f)) {
+                  <mat-icon>check</mat-icon>
+                }
+                {{ label }}
+              </button>
+            }
+          </div>
+          <p class="hint center">The highlighted side is the one the app thinks is facing the camera. Tap another if it's wrong.</p>
+        }
+        @if (autoCapture() && !captured().length) {
           <p class="hint center" aria-live="polite">
             {{ holdProgress() > 0 ? 'Hold still…' : 'Fill the grid with the side and hold still. It captures by itself.' }}
           </p>
         }
         <div class="actions">
           <button class="btn btn-ghost" type="button" (click)="enterByHand()"><mat-icon>edit</mat-icon>Type colours in</button>
-          <button class="btn btn-ghost" type="button" (click)="retakePrevious()" [disabled]="scanIndex() === 0">
+          <button class="btn btn-ghost" type="button" (click)="retakePrevious()" [disabled]="!captured().length">
             <mat-icon>undo</mat-icon>Retake previous
           </button>
           <button class="btn btn-ghost" type="button" (click)="toggleAutoCapture()" [attr.aria-pressed]="autoCapture()">

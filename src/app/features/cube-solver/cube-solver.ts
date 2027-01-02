@@ -4,10 +4,13 @@ import { applyMoves } from './cube4';
 import { CubeView } from './cube-view';
 import { Lab, PALETTE, classifyStickers, guessColor, sampleGrid } from './color-detect';
 import { SideWatcher } from './auto-capture';
+import { TurnTracker, greyFrame } from './motion';
+import { Orientation, START, faceCamera, facingFace, suggestTurn, toFaceLayout, turn } from './orientation';
 import { Speaker, VoiceCommand, VoiceCommands, describeMove } from './speech';
 import type { SolveResult } from './solver4';
 
 type Phase = 'intro' | 'scan' | 'review' | 'solving' | 'guide' | 'done';
+type Facing = 'environment' | 'user';
 
 interface Step {
   token: string;
@@ -21,15 +24,9 @@ interface Step {
 
 const FACE_LABELS = ['Top', 'Right', 'Front', 'Bottom', 'Left', 'Back'];
 
-// Faces in scan order (front, right, back, left, top, bottom) with what to tell the user.
-const SCAN_STEPS = [
-  { face: 2, text: 'Choose a side to be the front and hold it up to the camera, upright. Fit the stickers in the grid.' },
-  { face: 1, text: 'Turn the whole cube to the left, so the right side faces the camera. Keep the top on top.' },
-  { face: 5, text: 'Turn the cube to the left again, to show the back.' },
-  { face: 4, text: 'Turn it to the left once more, to show the left side.' },
-  { face: 0, text: 'Turn it left again so the front faces you, then tip the top toward the camera.' },
-  { face: 3, text: 'Hold it upright again, then tip the top away from you so the bottom faces the camera.' },
-];
+const FIRST_SIDE = 'Hold any side up to the camera, upright, and fit the stickers in the grid. This side becomes the front.';
+const LOST_TRACK = "I couldn't tell which way you turned the cube. Tap the side you are showing.";
+const CAMERA_KEY = 'cube-solver-camera';
 
 // Where each face sits in the unfolded net: [row, column].
 const NET_POSITIONS: [number, number][] = [
@@ -55,6 +52,14 @@ export const PACES = {
 export type Pace = keyof typeof PACES;
 const MANUAL_TURN_MS = 450;
 
+function readCamera(): Facing {
+  try {
+    return localStorage.getItem(CAMERA_KEY) === 'user' ? 'user' : 'environment';
+  } catch {
+    return 'environment';
+  }
+}
+
 @Component({
   selector: 'app-cube-solver',
   standalone: true,
@@ -73,16 +78,27 @@ export class CubeSolver implements OnDestroy {
   readonly error = signal('');
 
   // ---- Scanning ----
-  readonly scanIndex = signal(0);
-  readonly scanStep = computed(() => SCAN_STEPS[this.scanIndex()]);
+  // Faces captured so far, in the order they were captured.
+  readonly captured = signal<number[]>([]);
+  // How the cube is held, followed from the way it is turned between sides.
+  readonly orientation = signal<Orientation>(START);
+  readonly facing = computed(() => facingFace(this.orientation()));
+  // A new side is held up but no turn was seen, so the user is asked which side it is.
+  readonly lostTrack = signal(false);
+  readonly scanText = computed(() => this.describeScan());
   readonly live = signal<number[]>([]);
   readonly mirrored = signal(false);
   readonly guideWidth = signal(60);
+  readonly cameraFacing = signal<Facing>(readCamera());
+  readonly canFlip = signal(false);
   // Captures a side by itself once it is held steady in the grid.
   readonly autoCapture = signal(true);
   readonly holdProgress = signal(0);
   readonly justCaptured = signal(false);
   private watcher = new SideWatcher();
+  private tracker = new TurnTracker();
+  private ticks = 0;
+  private cameraRequest = 0;
   private scans: Lab[][] = [];
   private stream?: MediaStream;
   private sampler?: ReturnType<typeof setInterval>;
@@ -154,11 +170,18 @@ export class CubeSolver implements OnDestroy {
 
   startScan() {
     this.error.set('');
-    this.scans = [];
-    this.watcher.clear();
-    this.scanIndex.set(0);
+    this.resetScan();
     this.phase.set('scan');
-    this.say(SCAN_STEPS[0].text);
+    this.say(FIRST_SIDE);
+  }
+
+  private resetScan() {
+    this.scans = [];
+    this.captured.set([]);
+    this.orientation.set(START);
+    this.lostTrack.set(false);
+    this.watcher.clear();
+    this.tracker.reset();
   }
 
   enterByHand() {
@@ -183,27 +206,36 @@ export class CubeSolver implements OnDestroy {
       this.error.set('This browser cannot use the camera. You can type the colours in instead.');
       return;
     }
+    const request = ++this.cameraRequest;
+    let stream: MediaStream;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: this.cameraFacing() }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
     } catch {
-      this.error.set('Camera access was blocked. Allow the camera, or type the colours in instead.');
+      if (request === this.cameraRequest) this.error.set('Camera access was blocked. Allow the camera, or type the colours in instead.');
       return;
     }
-    if (this.phase() !== 'scan') {
-      this.stopCamera();
+    // A newer request (a camera flip) or leaving the scan makes this stream unwanted.
+    if (request !== this.cameraRequest || this.phase() !== 'scan') {
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
+    this.stream = stream;
     // Front cameras feel natural mirrored, like a mirror; the samples stay in the camera's true view.
-    this.mirrored.set(this.stream.getVideoTracks()[0]?.getSettings().facingMode !== 'environment');
-    video.srcObject = this.stream;
+    this.mirrored.set(stream.getVideoTracks()[0]?.getSettings().facingMode !== 'environment');
+    video.srcObject = stream;
     await video.play().catch(() => {});
-    this.sampler = setInterval(() => this.sampleLive(), 200);
+    this.sampler = setInterval(() => this.sampleLive(), 100);
+    navigator.mediaDevices
+      .enumerateDevices?.()
+      .then((devices) => this.canFlip.set(devices.filter((d) => d.kind === 'videoinput').length > 1))
+      .catch(() => {});
   }
 
   private stopCamera() {
+    this.cameraRequest++;
     clearInterval(this.sampler);
     this.sampler = undefined;
     this.stream?.getTracks().forEach((t) => t.stop());
@@ -212,7 +244,22 @@ export class CubeSolver implements OnDestroy {
     this.holdProgress.set(0);
   }
 
-  private grab(): Lab[] | undefined {
+  // Switches between the front and back cameras. Turns can't be followed across cameras, so any sides captured are dropped.
+  flipCamera() {
+    const video = this.video()?.nativeElement;
+    if (!video) return;
+    this.stopCamera();
+    this.cameraFacing.update((f) => (f === 'user' ? 'environment' : 'user'));
+    try {
+      localStorage.setItem(CAMERA_KEY, this.cameraFacing());
+    } catch {}
+    const hadSides = this.captured().length > 0;
+    this.resetScan();
+    if (hadSides) this.say('Switched camera, so the scan starts again. ' + FIRST_SIDE);
+    this.startCamera(video);
+  }
+
+  private grab(): ImageData | undefined {
     const video = this.video()?.nativeElement;
     if (!video || !video.videoWidth) return undefined;
     const side = Math.min(video.videoWidth, video.videoHeight) * 0.6;
@@ -220,16 +267,32 @@ export class CubeSolver implements OnDestroy {
     this.canvas ??= Object.assign(document.createElement('canvas'), { width: SAMPLE_SIZE, height: SAMPLE_SIZE });
     const ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-    return sampleGrid(ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE));
+    return ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
   }
 
+  // Runs ten times a second: follows the cube's turns every time, and reads the colours every other time.
   private sampleLive() {
-    const labs = this.grab();
-    if (!labs) return;
+    const image = this.grab();
+    if (!image || this.phase() !== 'scan') return;
+    const turns = this.tracker.feed(greyFrame(image));
+    // Turns before the first capture don't matter: whichever side is captured first becomes the front.
+    if (turns.length && this.captured().length) {
+      this.orientation.update((o) => turns.reduce(turn, o));
+      this.lostTrack.set(false);
+    }
+    if (this.ticks++ % 2) return;
+    const labs = sampleGrid(image);
     this.live.set(labs.map(guessColor));
-    const progress = this.watcher.feed(labs);
-    this.holdProgress.set(this.autoCapture() ? progress : 0);
-    if (this.autoCapture() && progress === 1 && this.phase() === 'scan') this.capture(labs);
+    const progress = this.autoCapture() ? this.watcher.feed(labs) : 0;
+    const known = this.captured().includes(this.facing());
+    this.holdProgress.set(known ? 0 : progress);
+    if (progress < 1) return;
+    if (!known) {
+      this.capture(labs);
+    } else if (!this.lostTrack()) {
+      this.lostTrack.set(true);
+      this.say(LOST_TRACK);
+    }
   }
 
   toggleAutoCapture() {
@@ -246,33 +309,80 @@ export class CubeSolver implements OnDestroy {
     return color === undefined ? 'transparent' : PALETTE[color].hex;
   }
 
+  isCaptured(face: number) {
+    return this.captured().includes(face);
+  }
+
+  // The user says which side is facing the camera, when a turn was missed or read wrongly.
+  setFacing(face: number) {
+    if (!this.captured().length) return;
+    this.orientation.update((o) => faceCamera(o, face));
+    this.lostTrack.set(false);
+    this.tracker.reset();
+    this.watcher.clear();
+    this.say(this.scanText());
+  }
+
+  // Captures the side facing the camera. The first side captured is the front; a side captured again is replaced.
   capture(sampled?: Lab[]) {
-    const labs = sampled ?? this.grab();
+    const image = sampled ? undefined : this.grab();
+    const labs = sampled ?? (image && sampleGrid(image));
     if (!labs) return;
-    this.scans[this.scanIndex()] = labs;
+    const face = this.facing();
+    this.scans[face] = toFaceLayout(labs, this.orientation());
+    this.captured.update((faces) => [...faces.filter((f) => f !== face), face]);
+    this.lostTrack.set(false);
     this.watcher.reset(labs);
+    this.tracker.reset();
     this.holdProgress.set(0);
     this.justCaptured.set(true);
     setTimeout(() => this.justCaptured.set(false), 600);
     navigator.vibrate?.(80);
-    if (this.scanIndex() < SCAN_STEPS.length - 1) {
-      this.scanIndex.update((i) => i + 1);
-      this.say(this.scanStep().text);
+    if (this.captured().length < 6) {
+      this.say(`Got the ${FACE_LABELS[face].toLowerCase()}. ${this.scanText()}`);
       return;
     }
     this.stopCamera();
     const byFace: Lab[] = [];
-    for (let face = 0; face < 6; face++) byFace.push(...this.scans[SCAN_STEPS.findIndex((s) => s.face === face)]);
+    for (let f = 0; f < 6; f++) byFace.push(...this.scans[f]);
     this.facelets.set(classifyStickers(byFace));
     this.phase.set('review');
     this.say('Got all six sides. Check the colours match your cube, tap any sticker to fix it, then press solve.');
   }
 
+  // Forgets the last side captured so it can be captured again.
   retakePrevious() {
-    if (this.scanIndex() === 0) return;
-    this.watcher.reset();
-    this.scanIndex.update((i) => i - 1);
-    this.say(this.scanStep().text);
+    const faces = this.captured();
+    if (!faces.length) return;
+    const last = faces[faces.length - 1];
+    if (faces.length === 1) {
+      this.resetScan();
+      this.say(FIRST_SIDE);
+      return;
+    }
+    this.captured.set(faces.slice(0, -1));
+    this.lostTrack.set(false);
+    this.watcher.clear();
+    this.say(`Show the ${FACE_LABELS[last].toLowerCase()} side again. ${this.scanText()}`);
+  }
+
+  // What to tell the user next while scanning.
+  private describeScan() {
+    const captured = this.captured();
+    if (!captured.length) return FIRST_SIDE;
+    if (this.lostTrack()) return LOST_TRACK;
+    const o = this.orientation();
+    const facing = facingFace(o);
+    const name = (f: number) => FACE_LABELS[f].toLowerCase();
+    if (!captured.includes(facing)) return `Showing the ${name(facing)} side. Hold it still in the grid.`;
+    const t = suggestTurn(o, captured);
+    if (!t) return '';
+    if (t === 'over') return `Turn the cube round to show the ${name([0, 1, 2, 3, 4, 5].find((f) => !captured.includes(f))!)} side.`;
+    const target = name(facingFace(turn(o, t)));
+    if (t === 'down' || t === 'up') return `Tip the top ${t === 'down' ? 'toward' : 'away from'} the camera to show the ${target} side.`;
+    // The front camera's picture is mirrored, so left and right swap on screen.
+    const side = (t === 'left') !== this.mirrored() ? 'left' : 'right';
+    return `Turn the cube to the ${side} to show the ${target} side.`;
   }
 
   // ---- Review ----

@@ -92,6 +92,48 @@
   }
 }
 
+.flip {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+
+.sides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.35rem 0.8rem;
+    border: 2px solid var(--card-border);
+    border-radius: 999px;
+    background: var(--card-bg);
+    color: var(--text-secondary);
+    font: 600 0.85rem 'Inter', sans-serif;
+    cursor: pointer;
+
+    mat-icon { width: 1rem; height: 1rem; font-size: 1rem; }
+
+    &.captured { color: var(--text-primary); }
+    &.facing { border-color: var(--brand-blue); color: var(--brand-blue); }
+  }
+}
+
 .grid-guide {
   position: absolute;
   top: 50%;
